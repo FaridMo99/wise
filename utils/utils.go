@@ -27,12 +27,8 @@ type CommitRecord struct {
 }
 
 
-// add custom errors rn not enough info
-// check if some spots better to give pointers
-// print a lot more in the console, be as descriptive as possible, not just on failure
 // currently in commit not handled if a file is a dir, if its a dir it should commit its child files and if there are dirs then their childs etc.
 
-// change these to a struct later
 
 const (
     WiseDir    = ".wise"
@@ -391,12 +387,37 @@ func LogCmd(flag string) error {
 }
 
 // show changes between two commits (basically open files, highlight lines with changes)
-func DiffCmd() error {
+func DiffCmd(commitOneFilename string, commitTwoFilename string) error {
 	err := hasWiseDir(true)
 
 	if err != nil {
 		return err
 	}
+
+	return nil
+
+	//Check if commits exist
+	commitOneRecord, err := getCommitData(commitOneFilename)
+
+	if err != nil {
+		//make this a custom error commitnotfound
+		fmt.Printf("\nCommit %s not found\n", commitOneFilename)
+		return err
+	}
+
+	commitTwoRecord, err := getCommitData(commitTwoFilename)
+
+	if err != nil {
+		//make this a custom error commitnotfound
+		fmt.Printf("\nCommit %s not found\n", commitTwoFilename)
+		return err
+	}
+
+	//at this point have both commit files,
+	//check hashes from one file through concurrency with other file, ones that dont match or exist are different,
+	//get the different ones content
+
+
 
 	return nil
 }
