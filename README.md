@@ -25,17 +25,12 @@ Displays commit history and repository status.
 * `-c` : **Check.** Compares the current working directory hashes against the latest commit to detect uncommitted changes.
 * `-h` : **Help.** Shows command usage.
 
-**diff [commit1] [commit2]**
-Analyzes the differences between two specific snapshots.
-
-* Checks for added, removed, or modified file hashes.
-* Line-by-line comparison of file contents.
-
 ---
 
 ### Project Structure
 
 ```text
 .wise/
-├── HEAD              # Pointer to the latest commit
-└── objects/          # Database of blobs and commit records
+├── HEAD                        # Pointer to the active branch
+└── objects/                    # Database of blobs and commit records
+└── refs/heads/[branch name]    # branch files with active commit
