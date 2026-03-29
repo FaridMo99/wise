@@ -12,7 +12,6 @@ import (
 	"sync"
 )
 
-
 // Get the current commit hash
 func getCurrentCommit() (string, error) {
 	branchName, err := readWiseDirFile(HeadFile)
@@ -82,32 +81,18 @@ func getCommitData(hash string) (*CommitRecord, error) {
 
 // Checks if current dir has .wise dir and depending on argument exits with status code 1 or returns nil
 func hasWiseDir(shouldHaveDir bool) error {
-	files, err := os.ReadDir(".")
+    _, err := os.Stat(WiseDir)
+    dirExists := !os.IsNotExist(err)
 
-	if err != nil {
-		return err
-	}
-
-	dirExists := false
-
-	for _, file := range files {
-		if file.Name() == ".wise" && file.IsDir() {
-			dirExists = true
-			break
-		}
-	}
-
-	if dirExists && !shouldHaveDir {
-		fmt.Println("Repository already exists")
-		os.Exit(1)
-	}
-
-	if !dirExists && shouldHaveDir {
-		fmt.Println("No Repository found")
-		os.Exit(1)
-	}
-
-	return nil
+    if dirExists && !shouldHaveDir {
+        fmt.Println("Repository already exists")
+        os.Exit(1)
+    }
+    if !dirExists && shouldHaveDir {
+        fmt.Println("No Repository found")
+        os.Exit(1)
+    }
+    return nil
 }
 
 // Get the files in current directory
@@ -159,7 +144,7 @@ func createHash(inputs ...[]byte) string {
 }
 
 // Concurrently creates file copies and returns a struct with metadata about the changes
-func createBlobs(files []os.DirEntry) CommitChanges {
+func createBlobs(files []string) CommitChanges {
 	commitChanges := CommitChanges{
 		filenames:    nil,
 		totalChanges: 0,
@@ -170,17 +155,17 @@ func createBlobs(files []os.DirEntry) CommitChanges {
 	sem := make(chan struct{}, 100)
 
 	for _, file := range files {
-        if file.Name() == WiseDir || file.IsDir() {
+        if file == WiseDir {
             continue
         }
         wg.Add(1)
-        go func(f os.DirEntry) {
+        go func(f string) {
             sem <- struct{}{}
             defer func() { <-sem }() 
             err := createBlob(f, &commitChanges, wg, mutex)
 
 			if err != nil {
-				//erro handle here
+				//error handle here
 			}
         }(file)
     }
@@ -193,35 +178,35 @@ func createBlobs(files []os.DirEntry) CommitChanges {
 
 // Creates hash from content, type, size and filename as filename
 // Compares if it already exists in .wise dir == (no changes)
-func createBlob(file os.DirEntry, commitChanges *CommitChanges, wg *sync.WaitGroup, mutex *sync.Mutex) error {
-	defer wg.Done()
-	// create hash
-	content, _ := os.ReadFile(file.Name())
-	info, _ := file.Info()
-	blobHash := createHash(content, []byte(file.Name()), []byte(fmt.Sprint(info.Size())))
+func createBlob(path string, commitChanges *CommitChanges, wg *sync.WaitGroup, mutex *sync.Mutex) error {
+    defer wg.Done()
+    
+    content, err := os.ReadFile(path)
+    if err != nil { return err }
 
-	// check if already exists
-	blobPath := filepath.Join(ObjectsPath, blobHash)
-	_, err := os.Stat(blobPath)
+    info, err := os.Stat(path)
+    if err != nil { return err }
 
-	if os.IsNotExist(err) {
-		err = os.WriteFile(blobPath, content, 0644)
-		if err != nil {
-			return err
-		}
-		mutex.Lock()
-		commitChanges.totalChanges++
-		mutex.Unlock()
-	}
+    blobHash := createHash(content, []byte(path), []byte(fmt.Sprint(info.Size())))
 
-	mutex.Lock()
-	commitChanges.filenames = append(commitChanges.filenames, blobHash)
-	mutex.Unlock()
+    blobPath := filepath.Join(ObjectsPath, blobHash)
+    _, err = os.Stat(blobPath)
 
-	fmt.Printf("Commited %s\n", file.Name())
+    if os.IsNotExist(err) {
+        err = os.WriteFile(blobPath, content, 0644)
+        if err != nil { return err }
+        
+        mutex.Lock()
+        commitChanges.totalChanges++
+        mutex.Unlock()
+    }
 
-	return nil
+    mutex.Lock()
+    commitChanges.filenames = append(commitChanges.filenames, fmt.Sprintf("%s:%s", path, blobHash))
+    mutex.Unlock()
 
+    fmt.Printf("Commited %s\n", path)
+    return nil
 }
 
 // Compares files, returns slice of changed files.
@@ -266,45 +251,46 @@ func printBranch(name, current string) {
 
 // Restores a commit on the current working dir, takes the target commits name as argument
 func restoreCommit(commitHash string) error {
-
     record, err := getCommitData(commitHash)
-    if err != nil {
-        return fmt.Errorf("Commit %s not found", commitHash)
-    }
+    if err != nil { return err }
 
-    // Restore the commit
     fmt.Printf("Restoring project to state at commit: %s\n", commitHash)
 
-    // Clear current directory
+    // 1. Clear current directory (except .wise)
     currentEntries, _ := os.ReadDir(".")
     for _, entry := range currentEntries {
         if entry.Name() == WiseDir { continue }
         os.RemoveAll(entry.Name())
     }
 
-    // Restore from Objects
-	wg := new(sync.WaitGroup)
-	semaphore := make(chan struct{}, 100)
+    // 2. Restore Files
+    wg := new(sync.WaitGroup)
+    semaphore := make(chan struct{}, 100)
 
-	for _, blobHash := range record.Filenames {
+    for _, entry := range record.Filenames {
         wg.Add(1)
-			go func(hash string) {
-				semaphore <- struct{}{}
-				defer func() {
-				<-semaphore
-				wg.Done()
-			}()
-            src := filepath.Join(ObjectsPath, hash)
+        go func(data string) {
+            semaphore <- struct{}{}
+            defer func() { <-semaphore; wg.Done() }()
+
+            // Split path:hash
+            parts := strings.Split(data, ":")
+            if len(parts) < 2 { return }
+            filePath := parts[0]
+            blobHash := parts[1]
+
+            // Create subdirectories if they don't exist
+            os.MkdirAll(filepath.Dir(filePath), 0755)
+
+            src := filepath.Join(ObjectsPath, blobHash)
             content, err := os.ReadFile(src)
-            if err != nil { return } 
+            if err != nil { return }
             
-            // Note: You still need your Name:Hash map fix here /////// _____---____--___-***+**+++
-            os.WriteFile(hash, content, 0644) 
-        }(blobHash)
+            os.WriteFile(filePath, content, 0644) 
+        }(entry)
     }
     wg.Wait()
-
-	return nil
+    return nil
 }
 
 // Switches Branches, takes the target branch name and the filepath to the branch as arguments
@@ -331,8 +317,11 @@ func switchBranch(branchName, branchFilePath string) error {
 			return err
 		}
 
-		files, _ := os.ReadDir(".")
-        currentChanges := createBlobs(files)
+		paths,err := getAllFilePaths()
+		if err != nil {
+			return err
+		}
+        currentChanges := createBlobs(paths)
 
 		//compare
 		changedFiles := compareHashedFilenames(currentCommitRecord.Filenames, currentChanges.filenames)
@@ -518,4 +507,32 @@ func showBranches() error {
         wg.Wait()
     }
     return nil
+}
+
+// getAllFilePaths recursively finds all files in the current directory, 
+// skipping the .wise directory.
+func getAllFilePaths() ([]string, error) {
+    var paths []string
+    
+    err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
+        if err != nil {
+            return err
+        }
+
+        if d.IsDir() && d.Name() == WiseDir {
+            return filepath.SkipDir
+        }
+
+        if !d.IsDir() {
+            paths = append(paths, path)
+        }
+        
+        return nil
+    })
+
+    if len(paths) == 0 {
+        return nil, fmt.Errorf("no files found to commit")
+    }
+
+    return paths, err
 }

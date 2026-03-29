@@ -61,13 +61,13 @@ func CommitCmd(comment string) error {
 	}
 
 	//check if there are other files or dirs
-	files,err := getCurrentFiles()
+	paths,err := getAllFilePaths()
 	if err != nil {
 		return err
 	}
 
 	//create hashes of files and store, some are folders so gotta be looping
-	commitChanges := createBlobs(files)
+	commitChanges := createBlobs(paths)
 
 	if commitChanges.totalChanges == 0 {
 		fmt.Println("No Changes Detected")
@@ -163,8 +163,11 @@ func LogCmd(flag string) error {
 			return nil
 		}
 
-		files, _ := os.ReadDir(".")
-		currentChanges := createBlobs(files)
+		paths,err := getAllFilePaths()
+		if err != nil {
+			return err
+		}
+		currentChanges := createBlobs(paths)
 
 		lastCommit, err := getCommitData(currentHash)
 		if err != nil {
