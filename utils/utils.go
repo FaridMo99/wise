@@ -5,94 +5,13 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
-	"go/scanner"
 	"os"
 	"path/filepath"
-	"reflect"
 	"sort"
 	"strings"
 	"sync"
-	"time"
 )
 
-type Filenames []string
-
-type CommitChanges struct {
-	filenames    Filenames
-	totalChanges int
-}
-
-type CommitRecord struct {
-	Hash      string
-	Parent    string
-	Comment   string
-	Timestamp string
-	Filenames Filenames
-}
-
-// creates hashes for filename, creates the files with its content and metadata and moves Head to point to new commit
-func (c *CommitChanges) Save(comment string) error {
-	//read branch
-	branch, err := readWiseDirFile(HeadFile)
-	if err != nil {
-		return err
-	}
-
-	//get commit hash
-	branchHeadFilePath := filepath.Join(BranchPath, branch)
-	header, err := os.ReadFile(branchHeadFilePath)
-	if err != nil {
-		return err
-	}
-
-	// create the filename hash
-	hasher := sha1.New()
-	for _, name := range c.filenames {
-		hasher.Write([]byte(name))
-	}
-
-	hasher.Write([]byte(comment))
-	hasher.Write([]byte(time.Now().String()))
-
-	hash := hex.EncodeToString(hasher.Sum(nil))
-
-	hashedFilePath := filepath.Join(ObjectsPath, hash)
-
-	os.MkdirAll(ObjectsPath, 0755)
-
-	fileContent := fmt.Sprintf("parentCommit: %s\ncommitComment: %s\ncreated: %s\nfiles:\n%s\n",
-		header,
-		comment,
-		time.Now().Format(time.RFC3339),
-		strings.Join(c.filenames, "\n"),
-	)
-
-	err = os.WriteFile(hashedFilePath, []byte(fileContent), 0644)
-	if err != nil {
-		return err
-	}
-
-	err = os.WriteFile(branchHeadFilePath, []byte(hash), 0644)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-const (
-	WiseDir string    = ".wise"
-	ObjectsDir  string = "objects"
-	HeadFile  string = "HEAD"
-	MainFile string  = "main"
-)
-
-var (
-	HeaderPath  = filepath.Join(WiseDir, HeadFile)
-	ObjectsPath = filepath.Join(WiseDir, ObjectsDir)
-	BranchPath  = filepath.Join(WiseDir, "refs", "heads")
-	MainPath    = filepath.Join(BranchPath, MainFile)
-)
 
 // Get the current commit hash
 func getCurrentCommit() (string, error) {
@@ -113,41 +32,52 @@ func input(prompt string) string {
 }
 
 // Get the content of a commited file
-func getCommitData(hash string) (CommitRecord, error) {
-	content, err := os.ReadFile(filepath.Join(ObjectsPath, hash))
-	if err != nil {
-		return CommitRecord{}, err
-	}
+// Add this to your global var block at the top of the file
+func getCommitData(hash string) (*CommitRecord, error) {
+    if hash == "null" || hash == "" {
+        return &CommitRecord{Hash: "null"}, nil
+    }
 
-	lines := strings.Split(string(content), "\n")
-	record := CommitRecord{Hash: hash}
-	isFileSection := false
+    if val, ok := commitCache.Load(hash); ok {
+        return val.(*CommitRecord), nil
+    }
 
-	for _, line := range lines {
-		if line == "" {
-			continue
-		}
+    content, err := os.ReadFile(filepath.Join(ObjectsPath, hash))
+    if err != nil {
+        return &CommitRecord{}, err
+    }
 
-		if line == "files:" {
-			isFileSection = true
-			continue
-		}
+    lines := strings.Split(string(content), "\n")
+    record := CommitRecord{Hash: hash}
+    isFileSection := false
 
-		if isFileSection {
-			record.Filenames = append(record.Filenames, line)
-			continue
-		}
+    for _, line := range lines {
+        if line == "" {
+            continue
+        }
 
-		if strings.HasPrefix(line, "parentCommit: ") {
-			record.Parent = strings.TrimPrefix(line, "parentCommit: ")
-		} else if strings.HasPrefix(line, "commitComment: ") {
-			record.Comment = strings.TrimPrefix(line, "commitComment: ")
-		} else if strings.HasPrefix(line, "created: ") {
-			record.Timestamp = strings.TrimPrefix(line, "created: ")
-		}
-	}
+        if line == "files:" {
+            isFileSection = true
+            continue
+        }
 
-	return record, nil
+        if isFileSection {
+            record.Filenames = append(record.Filenames, line)
+            continue
+        }
+
+        if strings.HasPrefix(line, "parentCommit: ") {
+            record.Parent = strings.TrimPrefix(line, "parentCommit: ")
+        } else if strings.HasPrefix(line, "commitComment: ") {
+            record.Comment = strings.TrimPrefix(line, "commitComment: ")
+        } else if strings.HasPrefix(line, "created: ") {
+            record.Timestamp = strings.TrimPrefix(line, "created: ")
+        }
+    }
+
+    commitCache.Store(hash, &record)
+
+    return &record, nil
 }
 
 // Checks if current dir has .wise dir and depending on argument exits with status code 1 or returns nil
@@ -209,7 +139,7 @@ func getHistory(startHash string) map[string]bool {
     }
     return history
 }
-
+// Reads file inside wise dir, takes filename to read as argument
 func readWiseDirFile(filename string) (string, error) {
 	header, err := os.ReadFile(filepath.Join(WiseDir, filename))
 	if err != nil {
@@ -237,17 +167,24 @@ func createBlobs(files []os.DirEntry) CommitChanges {
 
 	wg := new(sync.WaitGroup)
 	mutex := new(sync.Mutex)
+	sem := make(chan struct{}, 100)
 
 	for _, file := range files {
-		if file.Name() == WiseDir || file.IsDir() {
-			continue
-		}
-		wg.Add(1)
-		// dont forget error handling here
-		go createBlob(file, &commitChanges, wg, mutex)
-	}
+        if file.Name() == WiseDir || file.IsDir() {
+            continue
+        }
+        wg.Add(1)
+        go func(f os.DirEntry) {
+            sem <- struct{}{}
+            defer func() { <-sem }() 
+            err := createBlob(f, &commitChanges, wg, mutex)
 
-	wg.Wait()
+			if err != nil {
+				//erro handle here
+			}
+        }(file)
+    }
+    wg.Wait()
 	sort.Strings(commitChanges.filenames)
 
 	fmt.Printf("\nCommited %d Files\n", commitChanges.totalChanges)
@@ -287,14 +224,47 @@ func createBlob(file os.DirEntry, commitChanges *CommitChanges, wg *sync.WaitGro
 
 }
 
-// Compares files, returns slice of changes files, if no files changed empty slice gets returned
-func compareHashedFilenames(dirOne *Filenames, dirTwo *Filenames) Filenames {
-	//use goroutine
+// Compares files, returns slice of changed files.
+// If no files changed, an empty slice is returned.
+func compareHashedFilenames(commitFilenames Filenames, workingDirFilenames Filenames) Filenames {
+    commitMap := make(map[string]struct{}, len(commitFilenames))
+    for _, hash := range commitFilenames {
+        commitMap[hash] = struct{}{}
+    }
 
-	return make([]string, 0, 1)
+    workingMap := make(map[string]struct{}, len(workingDirFilenames))
+    for _, hash := range workingDirFilenames {
+        workingMap[hash] = struct{}{}
+    }
+
+    var changed Filenames
+
+    for _, hash := range workingDirFilenames {
+        if _, exists := commitMap[hash]; !exists {
+            changed = append(changed, hash)
+        }
+    }
+
+    for _, hash := range commitFilenames {
+        if _, exists := workingMap[hash]; !exists {
+            changed = append(changed, hash)
+        }
+    }
+
+    return changed
 }
 
+// Print branches in proper format
+// Takes the branch name and current branch as arguments
+func printBranch(name, current string) {
+    prefix := "  "
+    if name == current {
+        prefix = "* "
+    }
+    fmt.Printf("%s%s\n", prefix, name)
+}
 
+// Restores a commit on the current working dir, takes the target commits name as argument
 func restoreCommit(commitHash string) error {
 
     record, err := getCommitData(commitHash)
@@ -313,216 +283,115 @@ func restoreCommit(commitHash string) error {
     }
 
     // Restore from Objects
-    for _, blobHash := range record.Filenames {
-        src := filepath.Join(ObjectsPath, blobHash)
-        content, _ := os.ReadFile(src)
-        
-        // LIMITATION: As noted before, we need a Name:Hash map 
-        // to restore the original filenames! also do things concurrently 
-        os.WriteFile(blobHash, content, 0644) 
+	wg := new(sync.WaitGroup)
+	semaphore := make(chan struct{}, 100)
+
+	for _, blobHash := range record.Filenames {
+        wg.Add(1)
+			go func(hash string) {
+				semaphore <- struct{}{}
+				defer func() {
+				<-semaphore
+				wg.Done()
+			}()
+            src := filepath.Join(ObjectsPath, hash)
+            content, err := os.ReadFile(src)
+            if err != nil { return } 
+            
+            // Note: You still need your Name:Hash map fix here /////// _____---____--___-***+**+++
+            os.WriteFile(hash, content, 0644) 
+        }(blobHash)
     }
+    wg.Wait()
 
 	return nil
 }
 
-// Creates .wise directory and header file that points to current commit (no commits yet so nil initially)
-func InitCmd() error {
-	if err := hasWiseDir(false); err != nil {
-		return err
-	}
+// Switches Branches, takes the target branch name and the filepath to the branch as arguments
+func switchBranch(branchName, branchFilePath string) error {
 
-	if err := os.Mkdir(WiseDir, 0755); err != nil {
-		return err
-	}
 
-	if err := os.Mkdir(filepath.Join(ObjectsPath), 0755); err != nil {
-		return err
-	}
-
-	if err := os.MkdirAll(BranchPath, 0755); err != nil {
-		return err
-	}
-
-	f, err := os.Create(HeaderPath)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	_, err = f.WriteString(MainFile)
-	if err != nil {
-		return err
-	}
-
-	file, err := os.Create(MainPath)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	_, err = file.WriteString("null")
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func CommitCmd(comment string) error {
-	fmt.Println("Checking for changes...")
-	//Check existence of .wise dir
-	err := hasWiseDir(true)
-	if err != nil {
-		return err
-	}
-
-	//check if there are other files or dirs
-	files,err := getCurrentFiles()
-	if err != nil {
-		return err
-	}
-
-	//create hashes of files and store, some are folders so gotta be looping
-	// maybe use pointer here, check what exactly
-	commitChanges := createBlobs(files)
-
-	if commitChanges.totalChanges == 0 {
-		fmt.Println("No Changes Detected")
-		os.Exit(1)
-	}
-
-	// if totalchanges > 0, create commit file, move header pointer
-	er := commitChanges.Save(comment)
-
-	if er != nil {
-		return er
-	}
-
-	return nil
-}
-
-// Logs different commits depending on the flags
-func LogCmd(flag string) error {
-	if err := hasWiseDir(true); err != nil {
-		return err
-	}
-
-	currentHash, err := getCurrentCommit()
-	if err != nil {
-		return err
-	}
-
-	separator := strings.Repeat("*", 30)
-
-	switch flag {
-	case "":
-		if currentHash == "null" || currentHash == "" {
-			fmt.Println("You have no commits yet.")
-			return nil
+		if branchName == "" {
+			return fmt.Errorf("branch name required")
 		}
 
-		content, err := getCommitData(currentHash)
+		// Check if target branch exists
+		if _, err := os.Stat(branchFilePath); os.IsNotExist(err) {
+			return fmt.Errorf("branch %s does not exist", branchName)
+		}
+
+		// Get current working dir filenames hashed
+		commit,err := getCurrentCommit()
 		if err != nil {
 			return err
 		}
 
-		fmt.Println(separator)
-		fmt.Println("Current Commit:")
-		fmt.Printf("Hash:    %s\n", currentHash)
-		fmt.Printf("Date:    %s\n", content.Timestamp)
-		fmt.Printf("Message: %s\n", content.Comment)
-		fmt.Println(separator)
-
-	case "-a":
-		if currentHash == "null" || currentHash == "" {
-			fmt.Println("No history to show.")
-			return nil
-		}
-
-		fmt.Println("Full Commit History:")
-		currentHash := currentHash
-
-		for currentHash != "null" && currentHash != "" {
-			content, err := getCommitData(currentHash)
-			if err != nil {
-				fmt.Printf("Error reading commit %s: %v\n", currentHash, err)
-				break
-			}
-
-			fmt.Println(separator)
-			fmt.Printf("Commit:  %s\n", currentHash)
-			fmt.Printf("Date:    %s\n", content.Timestamp)
-			fmt.Printf("Message: %s\n", content.Comment)
-
-			currentHash = content.Parent
-		}
-		fmt.Println(separator)
-
-	case "-c":
-		if currentHash == "null" {
-			fmt.Println("No previous commit to compare against.")
-			return nil
+		currentCommitRecord, err := getCommitData(commit)
+		if err != nil {
+			return err
 		}
 
 		files, _ := os.ReadDir(".")
-		currentChanges := createBlobs(files)
+        currentChanges := createBlobs(files)
 
-		lastCommit, err := getCommitData(currentHash)
+		//compare
+		changedFiles := compareHashedFilenames(currentCommitRecord.Filenames, currentChanges.filenames)
+
+		// if changes ask to discard current changes or commit and switch
+		if len(changedFiles) > 0 {
+			fmt.Printf("There are %d uncommited changes, do you want to discard or commit these before switching Branches? c for commit, d for discard", len(changedFiles))
+			choice := input("")
+
+			switch strings.ToLower(choice) {
+				case "c":
+					msg := input("Commit Message: ")
+					if msg == "" {
+						return fmt.Errorf("invalid message")
+					}
+					if err := currentChanges.Save(msg); err != nil {
+						return err
+					}
+					fmt.Println("Changes committed.")
+				
+				case "d":
+					fmt.Println("Discarding local changes...")
+					// Logic-wise, we just proceed to the restore step below, 
+					// which overwrites the current files.
+
+				default:
+					fmt.Println("Unknown choice. Aborting switch.")
+					os.Exit(1)
+				}
+        	}
+		
+		commitHash, err := os.ReadFile(branchFilePath)
+		if err != nil {
+			return  err
+		}
+
+		branchCommitRecord, err := getCommitData(string(commitHash))
 		if err != nil {
 			return err
 		}
 
-		if reflect.DeepEqual(currentChanges.filenames, lastCommit.Filenames) {
-			fmt.Println("Working directory clean. No changes since last commit.")
-		} else {
-			fmt.Println("Changes detected! Your working directory differs from HEAD.")
+		er := restoreCommit(branchCommitRecord.Hash)
+		if er != nil {
+			return er
 		}
 
-	case "-h", "--help":
-		fmt.Println("Usage: wise log [flag]")
-		fmt.Println("Flags:")
-		fmt.Println("  (none)    Show the most recent commit")
-		fmt.Println("  -a        Show all commits (History Walk)")
-		fmt.Println("  -c        Compare current directory to last commit")
-		fmt.Println("  -h        Show this help message")
 
-	default:
-		fmt.Println("Unknown flag. Use '-h' for help.")
-	}
+		// update HEAD to point to the new branch name
+		err = os.WriteFile(HeaderPath, []byte(branchName), 0644)
+		if err != nil {
+			return err
+		}
 
-	return nil
+		fmt.Printf("Switched to branch '%s'\n", branchName)
+		return nil
 }
 
-func BranchCmd(flag string, branchName string) error {
-	err := hasWiseDir(true)
-
-	if err != nil {
-		return err
-	}
-
-	branchFilePath := filepath.Join(BranchPath, branchName)
-
-	switch flag {
-	case "":
-		//show branches, concurrent read of head files
-		files, err := os.ReadDir(BranchPath)
-		if err != nil {
-			return err
-		}
-
-		currentBranch, _ := readWiseDirFile(HeadFile)
-
-		fmt.Println("Branches:")
-		for _, f := range files {
-			prefix := "  "
-			if f.Name() == currentBranch {
-				prefix = "* "
-			}
-			fmt.Printf("%s%s\n", prefix, f.Name())
-		}
-
-	case "-c":
-		// Create branche, initially point to current commit
+// Creates a Branch, takes the target branch name and the filepath to the branch as arguments
+func createBranch(branchName, branchFilePath string) error {
 		if branchName == "" {
 			return fmt.Errorf("branch name required")
 		}
@@ -549,83 +418,11 @@ func BranchCmd(flag string, branchName string) error {
 		}
 		fmt.Printf("Created branch %s at %s\n", branchName, currentHash)
 
-	case "-s":
-		// switch branch
-		if branchName == "" {
-			return fmt.Errorf("branch name required")
-		}
+		return nil
+}
+// Deletes a Branch, takes the target branch name and the filepath to the branch as arguments
+func deleteBranch(branchName, branchFilePath string) error {
 
-		// Check if target branch exists
-		if _, err := os.Stat(branchFilePath); os.IsNotExist(err) {
-			return fmt.Errorf("branch %s does not exist", branchName)
-		}
-
-		// Get current working dir filenames hashed
-		commit,err := getCurrentCommit()
-		if err != nil {
-			return err
-		}
-
-		currentCommitRecord, err := getCommitData(commit)
-		if err != nil {
-			return err
-		}
-
-		files, _ := os.ReadDir(".")
-        currentChanges := createBlobs(files)
-
-		//compare
-		changedFiles := compareHashedFilenames(&currentCommitRecord.Filenames, &currentChanges.filenames)
-
-		// if changes ask to discard current changes or commit and switch
-		if len(changedFiles) > 0 {
-			fmt.Println("There are %d uncommited changes, do you want to discard or commit these before switching Branches? c for commit, d for discard")
-			choice := input("")
-
-			switch strings.ToLower(choice) {
-				case "c":
-					msg := input("Commit Message: ")
-					if msg == "" {
-						return fmt.Errorf("invalid message")
-					}
-					if err := currentChanges.Save(msg); err != nil {
-						return err
-					}
-					fmt.Println("Changes committed.")
-				
-				case "d":
-					fmt.Println("Discarding local changes...")
-					// Logic-wise, we just proceed to the restore step below, 
-					// which overwrites the current files.
-
-				default:
-					fmt.Println("Unknown choice. Aborting switch.")
-					os.Exit(1)
-				}
-        	}
-		
-
-		branchCommitRecord, err := getCommitData(branchName)
-		if err != nil {
-			return err
-		}
-
-		er := restoreCommit(branchCommitRecord.Hash)
-		if er != nil {
-			return er
-		}
-
-
-		// update HEAD to point to the new branch name
-		err = os.WriteFile(HeaderPath, []byte(branchName), 0644)
-		if err != nil {
-			return err
-		}
-
-		fmt.Printf("Switched to branch '%s'\n", branchName)
-
-	case "-d":
-		//delete branch, should also delete commits that dont exist in other commits from other branch
 		if branchName == "main" {
 			return fmt.Errorf("cannot delete the main branch")
 		}
@@ -641,28 +438,50 @@ func BranchCmd(flag string, branchName string) error {
 			return fmt.Errorf("could not read branch file: %v", err)
 		}
 
-		//maybe concurrency here
 		otherBranches, _ := os.ReadDir(BranchPath)
+
 		usedCommits := make(map[string]bool)
+		mu := new(sync.Mutex)
+		wg := new(sync.WaitGroup)
+
+		// fan out pattern
 		for _, branch := range otherBranches {
 			if branch.Name() == branchName {
 				continue
 			}
-			// maybe concurrency here
-			h, _ := os.ReadFile(filepath.Join(BranchPath, branch.Name()))
-			for k := range getHistory(string(h)) {
-				usedCommits[k] = true
-			}
-		}
 
+			wg.Add(1)
+			go func(name string) {
+				defer wg.Done()
+				h, err := os.ReadFile(filepath.Join(BranchPath, name))
+				if err != nil { return }
+				
+				history := getHistory(string(h))
+
+				mu.Lock()
+				for k := range history {
+					usedCommits[k] = true
+				}
+				mu.Unlock()
+			}(branch.Name())
+		}
+		wg.Wait()
+
+		wgg := new(sync.WaitGroup)
+		sem := make(chan struct{}, 100)
 		// Delete commits unique to this branch, maybe concurrency here
 		for commitHash := range getHistory(string(branchRecentCommitHash)) {
-			if !usedCommits[commitHash] {
-				os.Remove(filepath.Join(ObjectsPath, commitHash))
-				fmt.Printf("Cleaned up orphaned commit: %s\n", commitHash)
-			}
-		}
-		
+            if !usedCommits[commitHash] {
+                wgg.Add(1)
+                go func(h string) {
+                    sem <- struct{}{}
+                    defer func() { <-sem; wgg.Done() }()
+                    os.Remove(filepath.Join(ObjectsPath, h))
+                }(commitHash)
+            }
+        }
+
+		wgg.Wait()
 
 		er := os.Remove(branchFilePath)
 		if er != nil {
@@ -670,32 +489,33 @@ func BranchCmd(flag string, branchName string) error {
 		}
 		fmt.Printf("Deleted branch %s\n", branchName)
 
-	default:
-		fmt.Println("Unknown flag. Use '-h' for help.")
-	}
-
-	return nil
+		return nil
 }
-
-func RestoreCmd(targetHash string) error {
-    err := hasWiseDir(true)
+// Shows all branches
+func showBranches() error {
+    files, err := os.ReadDir(BranchPath)
     if err != nil {
         return err
     }
 
-    // If targetHash is empty, default to the current commit of the branch
-    if targetHash == "" {
-        targetHash, err = getCurrentCommit()
-        if err != nil || targetHash == "null" {
-			fmt.Println("Nothing to restore: no target hash provided and no current commits exist")
-			os.Exit(1)
+    currentBranch, _ := readWiseDirFile(HeadFile)
+    
+    fmt.Println("Branches:")
+
+    if len(files) < 100 {
+        for _, f := range files {
+            printBranch(f.Name(), currentBranch)
         }
+    } else {
+        var wg sync.WaitGroup
+        for _, f := range files {
+            wg.Add(1)
+            go func(name string) {
+                defer wg.Done()
+                printBranch(name, currentBranch)
+            }(f.Name())
+        }
+        wg.Wait()
     }
-
-	er := restoreCommit(targetHash)
-	if err != nil {
-		return er
-	}
-
     return nil
 }
