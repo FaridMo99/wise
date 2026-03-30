@@ -33,7 +33,7 @@
 
 ---
 
-### Under the Hood
+### Features
 
 **Fan-Out & Semaphores** To handle massive projects without hitting OS limits, Wise uses a **Fan-Out** pattern. It spawns workers for every file but restricts them using a **Semaphore** (buffered channel) limited to 100 concurrent operations. This prevents "too many open files" errors while maintaining maximum speed.
 
@@ -46,6 +46,8 @@
 **.wiseignore** Supports a `.wiseignore` file. Any file or directory listed here is automatically skipped during the scanning and hashing process.
 
 **GoDoc Compliant** The entire `utils` package is **GoDoc compliant**. Every exported function and type is documented with standard Go comments, ensuring the codebase is easy to maintain and navigate.
+
+**Testing** All the `utils.go` functions are tested with the testing package from the standard library
 
 ---
 
