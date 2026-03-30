@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"fmt"
-	"main/utils"
+	"wise/utils"
 
 	"github.com/spf13/cobra"
 )

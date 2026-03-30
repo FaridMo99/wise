@@ -6,7 +6,7 @@ package cmd
 import (
 	"fmt"
 	"github.com/spf13/cobra"
-	"main/utils"
+	"wise/utils"
 )
 
 var commitCmd = &cobra.Command{

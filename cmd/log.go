@@ -2,7 +2,7 @@ package cmd
 
 import (
 	"github.com/spf13/cobra"
-	"main/utils"
+	"wise/utils"
 )
 
 var logCmd = &cobra.Command{
