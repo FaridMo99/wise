@@ -8,31 +8,35 @@ import (
 // WiseService coordinates the core version control operations.
 // It acts as the primary entry point for managing repository state.
 type WiseService struct {
-	Filename string
+	Filename     string
 	HeadFilename string
 
-	ObjectsPath string
+	ObjectsPath    string
 	HeaderFilePath string
-    MainPath string
+	MainPath       string
 
-	LogsHandler *LogsHandler
+	LogsHandler   *LogsHandler
 	BranchHandler *BranchHandler
 }
 
 // NewWiseService initializes and returns a new WiseService with its sub-handlers.
 func NewWiseService() (*WiseService, error) {
 	if err := hasWiseDir(WiseDir, true); err != nil {
-        return nil, err
-    }
+		return nil, err
+	}
 
 	return &WiseService{
-		Filename:    WiseDir,
-		HeadFilename: HeadFile,
-		ObjectsPath: ObjectsPath,
-		MainPath:    MainPath,
+		Filename:       WiseDir,
+		HeadFilename:   HeadFile,
+		ObjectsPath:    ObjectsPath,
+		MainPath:       MainPath,
 		HeaderFilePath: HeaderPath,
-		LogsHandler:  &LogsHandler{Separator: Separator},
-		BranchHandler:    &BranchHandler{},
+		LogsHandler:    &LogsHandler{Separator: Separator},
+		BranchHandler: &BranchHandler{
+			BranchesDirPath:    BranchPath,
+			MainBranchName:     MainFile,
+			MainBranchFilePath: MainPath,
+		},
 	}, nil
 }
 
@@ -40,13 +44,17 @@ func NewWiseService() (*WiseService, error) {
 func NewUncheckedWiseService() (*WiseService, error) {
 
 	return &WiseService{
-		Filename:    WiseDir,
-		HeadFilename: HeadFile,
-		ObjectsPath: ObjectsPath,
-		MainPath:    MainPath,
+		Filename:       WiseDir,
+		HeadFilename:   HeadFile,
+		ObjectsPath:    ObjectsPath,
+		MainPath:       MainPath,
 		HeaderFilePath: HeaderPath,
-		LogsHandler:  &LogsHandler{Separator: Separator},
-		BranchHandler:    &BranchHandler{},
+		LogsHandler:    &LogsHandler{Separator: Separator},
+		BranchHandler: &BranchHandler{
+			BranchesDirPath:    BranchPath,
+			MainBranchName:     MainFile,
+			MainBranchFilePath: MainPath,
+		},
 	}, nil
 }
 
@@ -54,9 +62,9 @@ func NewUncheckedWiseService() (*WiseService, error) {
 func (ws *WiseService) Init() error {
 
 	if err := hasWiseDir(ws.Filename, false); err != nil {
-        return fmt.Errorf("repository already initialized: %w", err)
-    }
-	
+		return fmt.Errorf("repository already initialized: %w", err)
+	}
+
 	if err := os.Mkdir(ws.Filename, 0755); err != nil {
 		return fmt.Errorf("failed to create %s directory: %w", ws.Filename, err)
 	}
@@ -95,45 +103,45 @@ func (ws *WiseService) Init() error {
 }
 
 // Commit hashes the current working directory and records a new commit with the provided message.
-func (ws *WiseService) Commit(comment string) (string,error) {
+func (ws *WiseService) Commit(comment string) (string, error) {
 
-	paths,err := getAllFilePaths()
+	paths, err := getAllFilePaths()
 	if err != nil {
 		return "", fmt.Errorf("failed to scan directory: %w", err)
 	}
 
 	commitChanges, err := createBlobs(paths)
 	if err != nil {
-    	return "",err
+		return "", err
 	}
 
 	if commitChanges.totalChanges == 0 {
 		return "", ErrNoChanges
 	}
 
-	commitHash,er := commitChanges.Save(comment)
+	commitHash, er := commitChanges.Save(comment)
 
 	if er != nil {
-		return "",er
+		return "", er
 	}
 
-	return commitHash,nil
+	return commitHash, nil
 }
 
 // Restore reverts the working directory to the state of a specific commit hash.
 func (ws *WiseService) Restore(targetHash string) error {
 
-    if targetHash == "" {
-        targetHash, err := getCurrentCommit()
-        if err != nil || targetHash == "null" {
+	if targetHash == "" {
+		targetHash, err := getCurrentCommit()
+		if err != nil || targetHash == "null" {
 			return fmt.Errorf("Nothing to restore: no target hash provided and no current commits exist")
-        }
-    }
+		}
+	}
 
 	err := restoreCommit(targetHash)
 	if err != nil {
 		return err
 	}
 
-    return nil
+	return nil
 }

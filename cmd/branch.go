@@ -1,39 +1,67 @@
-/*
-Copyright © 2026 NAME HERE <EMAIL ADDRESS>
-*/
 package cmd
 
 import (
 	"fmt"
+	"main/utils"
 
 	"github.com/spf13/cobra"
 )
 
-// branchCmd represents the branch command
 var branchCmd = &cobra.Command{
-	Use:   "branch",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
+	Use:   "branch [name]",
+	Short: "Manage repository branches",
+	Long:  `List, create, or delete branches. Default behavior lists all branches.`,
 
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("branch called")
+	Args: cobra.MaximumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+
+		deleteName, _ := cmd.Flags().GetString("delete")
+		switchName, _ := cmd.Flags().GetString("switch")
+		createName, _ := cmd.Flags().GetString("create")
+
+		ws, err := utils.NewWiseService()
+		if err != nil {
+			return err
+		}
+
+		if deleteName != "" {
+			if err := ws.BranchHandler.DeleteBranch(deleteName); err != nil {
+				return err
+			}
+			fmt.Printf("Successfully deleted branch: %s\n", deleteName)
+			return nil
+		}
+
+		if switchName != "" {
+			if err := ws.BranchHandler.SwitchBranch(switchName); err != nil {
+				return err
+			}
+			fmt.Printf("Switched to branch: %s\n", switchName)
+			return nil
+		}
+
+		nameToCreate := createName
+		if nameToCreate == "" && len(args) > 0 {
+			nameToCreate = args[0]
+		}
+
+		if nameToCreate != "" {
+			if err := ws.BranchHandler.CreateBranch(nameToCreate); err != nil {
+				return err
+			}
+			fmt.Printf("Created new branch: %s\n", nameToCreate)
+			return nil
+		}
+
+		return ws.BranchHandler.ShowAllBranches()
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(branchCmd)
 
-	// Here you will define your flags and configuration settings.
+	branchCmd.Flags().StringP("delete", "d", "", "Delete a branch by name")
+	branchCmd.Flags().StringP("switch", "s", "", "Switch to a branch by name")
+	branchCmd.Flags().StringP("create", "c", "", "Create a branch by name")
 
-	// Cobra supports Persistent Flags which will work for this command
-	// and all subcommands, e.g.:
-	// branchCmd.PersistentFlags().String("foo", "", "A help for foo")
-
-	// Cobra supports local flags which will only run when this command
-	// is called directly, e.g.:
-	// branchCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 }

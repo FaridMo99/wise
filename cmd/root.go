@@ -4,8 +4,8 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"os"
 	"github.com/spf13/cobra"
+	"os"
 )
 
 // rootCmd represents the base command when called without any subcommands
@@ -17,9 +17,9 @@ var rootCmd = &cobra.Command{
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
 	/*
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("> Please use '--help' or '-h' for more Information.")
-	},
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Println("> Please use '--help' or '-h' for more Information.")
+		},
 	*/
 }
 

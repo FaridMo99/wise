@@ -5,29 +5,29 @@ package cmd
 
 import (
 	"fmt"
-	"main/utils"
 	"github.com/spf13/cobra"
+	"main/utils"
 )
 
 // initCmd represents the init command
 var initCmd = &cobra.Command{
-    Use:   "init",
-    Short: "Initializes your wise repo",
-    Long: `Creates the .wise hidden directory inside the current directory
+	Use:   "init",
+	Short: "Initializes your wise repo",
+	Long: `Creates the .wise hidden directory inside the current directory
            as well as the HEAD file to point to the active branch.`,
-    
-    RunE: func(cmd *cobra.Command, args []string) error {
+
+	RunE: func(cmd *cobra.Command, args []string) error {
 		ws, err := utils.NewUncheckedWiseService()
-        if err != nil {
-            return err
-        }
-        if err := ws.Init(); err != nil {
-            return err
-        }
-        
-        fmt.Println("Successfully initialized wise Repository")
-        return nil
-    },
+		if err != nil {
+			return err
+		}
+		if err := ws.Init(); err != nil {
+			return err
+		}
+
+		fmt.Println("Successfully initialized wise Repository")
+		return nil
+	},
 }
 
 func init() {

@@ -41,23 +41,22 @@ func setupTestEnv(t *testing.T) (string, func()) {
 	}
 }
 
-
 func TestHasWiseDir(t *testing.T) {
 	_, cleanup := setupTestEnv(t)
 	defer cleanup()
 
 	ws, err := NewWiseService()
 
-	if err !=nil {
+	if err != nil {
 		t.Errorf("Init error: %v", err)
 	}
 
-	if err := hasWiseDir(ws.Filename,true); err != nil {
+	if err := hasWiseDir(ws.Filename, true); err != nil {
 		t.Errorf("expected dir to exist, got: %v", err)
 	}
 
 	os.RemoveAll(".wise")
-	if err := hasWiseDir(ws.Filename,true); err != ErrNoRepo {
+	if err := hasWiseDir(ws.Filename, true); err != ErrNoRepo {
 		t.Errorf("expected ErrNoRepo, got: %v", err)
 	}
 }
@@ -72,7 +71,6 @@ func TestReadWiseDirFile(t *testing.T) {
 		t.Errorf("failed to read metadata file: %v", err)
 	}
 }
-
 
 func TestCreateHash(t *testing.T) {
 	h1 := createHash([]byte("data"))
@@ -114,7 +112,6 @@ func TestCreateBlobs(t *testing.T) {
 		t.Errorf("failed to batch create blobs: %v", err)
 	}
 }
-
 
 func TestGetCommitData(t *testing.T) {
 	_, cleanup := setupTestEnv(t)
@@ -232,7 +229,6 @@ func TestCompareHashedFilenames(t *testing.T) {
 		t.Errorf("expected 2 differences (the two versions of b), got %d", len(diff))
 	}
 }
-
 
 func TestReadWiseIgnore(t *testing.T) {
 	_, cleanup := setupTestEnv(t)
