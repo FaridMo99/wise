@@ -8,6 +8,135 @@ import (
 	"strings"
 )
 
+// LogCmd displays commit history or compares the current state based on the provided flag.
+type LogCommand struct {
+	Separator string
+}
+
+func (lc *LogCommand) ShowMostRecentCommit() error {
+			if err := hasWiseDir(true); err != nil {
+			return err
+		}
+
+		currentHash, err := getCurrentCommit()
+		if err != nil {
+			return err
+		}
+
+		if currentHash == "null" || currentHash == "" {
+			fmt.Println("You have no commits yet.")
+			return nil
+		}
+
+		content, err := getCommitData(currentHash)
+		if err != nil {
+			return err
+		}
+
+		fmt.Println(lc.separator)
+		fmt.Println("Current Commit:")
+		fmt.Printf("Hash:    %s\n", currentHash)
+		fmt.Printf("Date:    %s\n", content.Timestamp)
+		fmt.Printf("Message: %s\n", content.Comment)
+		fmt.Println(lc.separator)
+
+	return nil
+}
+
+func (lc *LogCommand) ShowAllCommits() error {
+				if err := hasWiseDir(true); err != nil {
+			return err
+		}
+
+		currentHash, err := getCurrentCommit()
+		if err != nil {
+			return err
+		}
+
+
+	        if currentHash == "null" || currentHash == "" {
+            fmt.Println("No history to show.")
+            return nil
+        }
+
+        fmt.Println("Full Commit History:")
+        
+        commitChan := make(chan *CommitRecord, 5)
+        errChan := make(chan error, 1)
+
+        go func(start string) {
+            defer close(commitChan)
+            curr := start
+            for curr != "null" && curr != "" {
+                content, err := getCommitData(curr)
+                if err != nil {
+                    errChan <- fmt.Errorf("error reading commit %q: %w", curr, err)
+                    return
+                }
+                
+                commitChan <- content
+                curr = content.Parent
+            }
+        }(currentHash)
+
+        for record := range commitChan {
+            fmt.Println(separator)
+            fmt.Printf("Commit:  %s\n", record.Hash)
+            fmt.Printf("Date:    %s\n", record.Timestamp)
+            fmt.Printf("Message: %s\n", record.Comment)
+        }
+
+        close(errChan)
+        if err, ok := <-errChan; ok {
+            return err
+        }
+
+        fmt.Println(separator)
+
+
+	return nil
+}
+
+func (lc *LogCommand) ShowDiffWorkDirMostRecentCommit() error {
+
+				if err := hasWiseDir(true); err != nil {
+			return err
+		}
+
+		currentHash, err := getCurrentCommit()
+		if err != nil {
+			return err
+		}
+
+			if currentHash == "null" {
+			fmt.Println("No previous commit to compare against.")
+			return nil
+		}
+
+		paths,err := getAllFilePaths()
+		if err != nil {
+			return err
+		}
+		currentChanges,err := createBlobs(paths)
+		if err != nil {
+    		return err
+		}
+
+		lastCommit, err := getCommitData(currentHash)
+		if err != nil {
+			return err
+		}
+
+		if reflect.DeepEqual(currentChanges.filenames, lastCommit.Filenames) {
+			fmt.Println("Working directory clean. No changes since last commit.")
+		} else {
+			fmt.Println("Changes detected! Your working directory differs from HEAD.")
+		}
+
+
+		return nil
+}
+
 // InitCmd initializes the .wise repository by creating the necessary directory structure and default branch.
 func InitCmd() error {
 	if err := hasWiseDir(false); err != nil {
@@ -81,109 +210,26 @@ func CommitCmd(comment string) (string,error) {
 	return commitHash,nil
 }
 
-// LogCmd displays commit history or compares the current state based on the provided flag.
-func LogCmd(flag string) error {
-	if err := hasWiseDir(true); err != nil {
-		return err
+// RestoreCmd reverts the working directory to the state of a specific commit hash.
+func RestoreCmd(targetHash string) error {
+    err := hasWiseDir(true)
+    if err != nil {
+        return err
+    }
+
+    if targetHash == "" {
+        targetHash, err = getCurrentCommit()
+        if err != nil || targetHash == "null" {
+			return fmt.Errorf("Nothing to restore: no target hash provided and no current commits exist")
+        }
+    }
+
+	er := restoreCommit(targetHash)
+	if er != nil {
+		return er
 	}
 
-	currentHash, err := getCurrentCommit()
-	if err != nil {
-		return err
-	}
-
-	separator := strings.Repeat("*", 30)
-
-	switch flag {
-	case "":
-		if currentHash == "null" || currentHash == "" {
-			fmt.Println("You have no commits yet.")
-			return nil
-		}
-
-		content, err := getCommitData(currentHash)
-		if err != nil {
-			return err
-		}
-
-		fmt.Println(separator)
-		fmt.Println("Current Commit:")
-		fmt.Printf("Hash:    %s\n", currentHash)
-		fmt.Printf("Date:    %s\n", content.Timestamp)
-		fmt.Printf("Message: %s\n", content.Comment)
-		fmt.Println(separator)
-
-case "-a":
-        if currentHash == "null" || currentHash == "" {
-            fmt.Println("No history to show.")
-            return nil
-        }
-
-        fmt.Println("Full Commit History:")
-        
-        commitChan := make(chan *CommitRecord, 5)
-        errChan := make(chan error, 1)
-
-        go func(start string) {
-            defer close(commitChan)
-            curr := start
-            for curr != "null" && curr != "" {
-                content, err := getCommitData(curr)
-                if err != nil {
-                    errChan <- fmt.Errorf("error reading commit %q: %w", curr, err)
-                    return
-                }
-                
-                commitChan <- content
-                curr = content.Parent
-            }
-        }(currentHash)
-
-        for record := range commitChan {
-            fmt.Println(separator)
-            fmt.Printf("Commit:  %s\n", record.Hash)
-            fmt.Printf("Date:    %s\n", record.Timestamp)
-            fmt.Printf("Message: %s\n", record.Comment)
-        }
-
-        close(errChan)
-        if err, ok := <-errChan; ok {
-            return err
-        }
-
-        fmt.Println(separator)
-
-	case "-c":
-		if currentHash == "null" {
-			fmt.Println("No previous commit to compare against.")
-			return nil
-		}
-
-		paths,err := getAllFilePaths()
-		if err != nil {
-			return err
-		}
-		currentChanges,err := createBlobs(paths)
-		if err != nil {
-    		return err
-		}
-
-		lastCommit, err := getCommitData(currentHash)
-		if err != nil {
-			return err
-		}
-
-		if reflect.DeepEqual(currentChanges.filenames, lastCommit.Filenames) {
-			fmt.Println("Working directory clean. No changes since last commit.")
-		} else {
-			fmt.Println("Changes detected! Your working directory differs from HEAD.")
-		}
-
-	default:
-		fmt.Println("Unknown flag. Use '-h' for help.")
-	}
-
-	return nil
+    return nil
 }
 
 // BranchCmd manages repository branches, including creation, deletion, and switching.
@@ -210,26 +256,4 @@ func BranchCmd(flag string, branchName string) error {
 	}
 
 	return nil
-}
-
-// RestoreCmd reverts the working directory to the state of a specific commit hash.
-func RestoreCmd(targetHash string) error {
-    err := hasWiseDir(true)
-    if err != nil {
-        return err
-    }
-
-    if targetHash == "" {
-        targetHash, err = getCurrentCommit()
-        if err != nil || targetHash == "null" {
-			return fmt.Errorf("Nothing to restore: no target hash provided and no current commits exist")
-        }
-    }
-
-	er := restoreCommit(targetHash)
-	if er != nil {
-		return er
-	}
-
-    return nil
 }

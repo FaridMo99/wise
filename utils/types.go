@@ -101,6 +101,8 @@ var (
     BranchPath = filepath.Join(WiseDir, "refs", "heads")
     // MainPath is the path to the main branch reference file.
     MainPath = filepath.Join(BranchPath, MainFile)
+    // Seperator is for the CLI seperating outputs
+    Separator string = strings.Repeat("*", 30)
 )
 
 // Sentinel Errors
