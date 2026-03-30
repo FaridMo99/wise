@@ -15,37 +15,37 @@ func InitCmd() error {
 	}
 
 	if err := os.Mkdir(WiseDir, 0755); err != nil {
-		return err
+		return fmt.Errorf("failed to create %s directory: %w", WiseDir, err)
 	}
 
-	if err := os.Mkdir(filepath.Join(ObjectsPath), 0755); err != nil {
-		return err
+	if err := os.Mkdir(ObjectsPath, 0755); err != nil {
+		return fmt.Errorf("failed to create objects directory: %w", err)
 	}
 
 	if err := os.MkdirAll(BranchPath, 0755); err != nil {
-		return err
+		return fmt.Errorf("failed to create branch storage: %w", err)
 	}
 
 	f, err := os.Create(HeaderPath)
 	if err != nil {
-		return err
+		return fmt.Errorf("could not create HEAD file: %w", err)
 	}
 	defer f.Close()
 
 	_, err = f.WriteString(MainFile)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to write initial branch to HEAD: %w", err)
 	}
 
 	file, err := os.Create(MainPath)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to create main branch file at %q: %w", MainPath, err)
 	}
 	defer file.Close()
 
 	_, err = file.WriteString("null")
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to initialize main branch content: %w", err)
 	}
 
 	return nil
@@ -60,13 +60,16 @@ func CommitCmd(comment string) (string,error) {
 
 	paths,err := getAllFilePaths()
 	if err != nil {
-		return "",err
+		return "", fmt.Errorf("failed to scan directory: %w", err)
 	}
 
-	commitChanges := createBlobs(paths)
+	commitChanges, err := createBlobs(paths)
+	if err != nil {
+    	return "",err
+	}
 
 	if commitChanges.totalChanges == 0 {
-		return "",fmt.Errorf("No Changes Detected")
+		return "", ErrNoChanges
 	}
 
 	commitHash,er := commitChanges.Save(comment)
@@ -110,7 +113,7 @@ func LogCmd(flag string) error {
 		fmt.Printf("Message: %s\n", content.Comment)
 		fmt.Println(separator)
 
-	case "-a":
+case "-a":
         if currentHash == "null" || currentHash == "" {
             fmt.Println("No history to show.")
             return nil
@@ -127,7 +130,7 @@ func LogCmd(flag string) error {
             for curr != "null" && curr != "" {
                 content, err := getCommitData(curr)
                 if err != nil {
-                    errChan <- fmt.Errorf("error reading commit %s: %v", curr, err)
+                    errChan <- fmt.Errorf("error reading commit %q: %w", curr, err)
                     return
                 }
                 
@@ -143,12 +146,12 @@ func LogCmd(flag string) error {
             fmt.Printf("Message: %s\n", record.Comment)
         }
 
-        select {
-        case err := <-errChan:
+        close(errChan)
+        if err, ok := <-errChan; ok {
             return err
-        default:
-            fmt.Println(separator)
         }
+
+        fmt.Println(separator)
 
 	case "-c":
 		if currentHash == "null" {
@@ -160,7 +163,10 @@ func LogCmd(flag string) error {
 		if err != nil {
 			return err
 		}
-		currentChanges := createBlobs(paths)
+		currentChanges,err := createBlobs(paths)
+		if err != nil {
+    		return err
+		}
 
 		lastCommit, err := getCommitData(currentHash)
 		if err != nil {
@@ -221,7 +227,7 @@ func RestoreCmd(targetHash string) error {
     }
 
 	er := restoreCommit(targetHash)
-	if err != nil {
+	if er != nil {
 		return er
 	}
 

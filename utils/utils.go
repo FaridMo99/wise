@@ -12,21 +12,29 @@ import (
 	"sync"
 )
 
-
 func getCurrentCommit() (string, error) {
-	branchName, err := readWiseDirFile(HeadFile)
+    branchName, err := readWiseDirFile(HeadFile)
+    if err != nil {
+		return "", fmt.Errorf("failed to read HEAD at %q to get active branch: %w", HeaderPath, err)
+    }
 
-	if err != nil {
-		return "", err
-	}
-	return readWiseDirFile(filepath.Join(BranchPath, branchName))
+    commitHash, err := readWiseDirFile(filepath.Join(BranchPath, branchName))
+    if err != nil {
+		return "", fmt.Errorf("failed to read commit hash for branch %q at %s: %w", branchName, BranchPath, err)
+    }
+
+    return commitHash, nil
 }
 
-func input(prompt string) string {
+func input(prompt string) (string, error) {
     reader := bufio.NewReader(os.Stdin)
     fmt.Print(prompt)
-    text, _ := reader.ReadString('\n')
-    return strings.TrimSpace(text)
+    text, err := reader.ReadString('\n')
+	if err != nil {
+
+        return "", fmt.Errorf("failed to read input: %w", err)
+    }
+    return strings.TrimSpace(text), nil
 }
 
 func getCommitData(hash string) (*CommitRecord, error) {
@@ -38,10 +46,10 @@ func getCommitData(hash string) (*CommitRecord, error) {
         return val.(*CommitRecord), nil
     }
 
-    content, err := os.ReadFile(filepath.Join(ObjectsPath, hash))
-    if err != nil {
-        return &CommitRecord{}, err
-    }
+	content, err := os.ReadFile(filepath.Join(ObjectsPath, hash))
+	if err != nil {
+		return nil, fmt.Errorf("commit object %q not found in %s: %w", hash, ObjectsPath, err)
+	}
 
     lines := strings.Split(string(content), "\n")
     record := CommitRecord{Hash: hash}
@@ -78,29 +86,43 @@ func getCommitData(hash string) (*CommitRecord, error) {
 
 func hasWiseDir(shouldHaveDir bool) error {
     _, err := os.Stat(WiseDir)
-    dirExists := !os.IsNotExist(err)
 
-    if dirExists && !shouldHaveDir {
-        return fmt.Errorf("Repository already exists")
+    if err != nil {
+        if os.IsNotExist(err) {
+            if shouldHaveDir {
+                return ErrNoRepo
+            }
+            return nil
+        }
+        return fmt.Errorf("failed to read metadata: %w", err)
     }
-    if !dirExists && shouldHaveDir {
-        return fmt.Errorf("No Repository found")
+
+    if !shouldHaveDir {
+        return ErrRepoExists
     }
+    
     return nil
 }
 
 func getCurrentFiles() ([]os.DirEntry, error) {
-	files, err := os.ReadDir(".")
+    entries, err := os.ReadDir(".")
+    if err != nil {
+        return nil, fmt.Errorf("failed to list current directory: %w", err)
+    }
 
-	if err != nil {
-		return nil,err
-	}
+    var commitQty int
+    for _, entry := range entries {
+        if entry.Name() == WiseDir {
+            continue
+        }
+        commitQty++
+    }
 
-	if len(files) == 1 && files[0].Name() == WiseDir {
-		return nil, fmt.Errorf("No Files or Directories to commit")
-	}
+    if commitQty == 0 {
+        return nil, ErrNothingToCommit
+    }
 
-	return files,nil
+    return entries, nil
 }
 
 func getHistory(startHash string) map[string]bool {
@@ -118,7 +140,7 @@ func getHistory(startHash string) map[string]bool {
 func readWiseDirFile(filename string) (string, error) {
 	header, err := os.ReadFile(filepath.Join(WiseDir, filename))
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed to read wise metadata [%s]: %w", filename, err)
 	}
 
 	return string(header), nil
@@ -132,17 +154,19 @@ func createHash(inputs ...[]byte) string {
 	return hex.EncodeToString(hasher.Sum(nil))
 }
 
-func createBlobs(files []string) CommitChanges {
-	commitChanges := CommitChanges{
-		filenames:    nil,
-		totalChanges: 0,
-	}
+func createBlobs(files []string) (CommitChanges, error) { 
+    commitChanges := CommitChanges{
+        filenames:    nil,
+        totalChanges: 0,
+    }
 
-	wg := new(sync.WaitGroup)
-	mutex := new(sync.Mutex)
-	sem := make(chan struct{}, 100)
+    wg := new(sync.WaitGroup)
+    mutex := new(sync.Mutex)
+    sem := make(chan struct{}, 100)
+    
+    errChan := make(chan error, len(files))
 
-	for _, file := range files {
+    for _, file := range files {
         if file == WiseDir {
             continue
         }
@@ -150,36 +174,46 @@ func createBlobs(files []string) CommitChanges {
         go func(f string) {
             sem <- struct{}{}
             defer func() { <-sem }() 
-            err := createBlob(f, &commitChanges, wg, mutex)
-
-			if err != nil {
-				//error handle here
-			}
+            
+            if err := createBlob(f, &commitChanges, wg, mutex); err != nil {
+                errChan <- err
+            }
         }(file)
     }
+    
     wg.Wait()
-	sort.Strings(commitChanges.filenames)
+    close(errChan)
 
-	return commitChanges
+    if len(errChan) > 0 {
+        return commitChanges, <-errChan
+    }
+
+    sort.Strings(commitChanges.filenames)
+    return commitChanges, nil
 }
 
 func createBlob(path string, commitChanges *CommitChanges, wg *sync.WaitGroup, mutex *sync.Mutex) error {
     defer wg.Done()
     
     content, err := os.ReadFile(path)
-    if err != nil { return err }
+    if err != nil { 
+        return fmt.Errorf("failed to read file %q: %w", path, err) 
+    }
 
     info, err := os.Stat(path)
-    if err != nil { return err }
+    if err != nil { 
+        return fmt.Errorf("failed to stat file %q: %w", path, err) 
+    }
 
     blobHash := createHash(content, []byte(path), []byte(fmt.Sprint(info.Size())))
-
     blobPath := filepath.Join(ObjectsPath, blobHash)
+    
     _, err = os.Stat(blobPath)
-
     if os.IsNotExist(err) {
         err = os.WriteFile(blobPath, content, 0644)
-        if err != nil { return err }
+        if err != nil { 
+            return fmt.Errorf("failed to save blob for %q: %w", path, err) 
+        }
         
         mutex.Lock()
         commitChanges.totalChanges++
@@ -190,7 +224,7 @@ func createBlob(path string, commitChanges *CommitChanges, wg *sync.WaitGroup, m
     commitChanges.filenames = append(commitChanges.filenames, fmt.Sprintf("%s:%s", path, blobHash))
     mutex.Unlock()
 
-    fmt.Printf("Commited %s\n", path)
+    fmt.Printf("Committed %s\n", path)
     return nil
 }
 
@@ -234,14 +268,21 @@ func restoreCommit(commitHash string) error {
     record, err := getCommitData(commitHash)
     if err != nil { return err }
 
-    currentEntries, _ := os.ReadDir(".")
+    currentEntries, err := os.ReadDir(".")
+	if err != nil {
+    return fmt.Errorf("could not find .wise repo: %w", err)
+	}
+
     for _, entry := range currentEntries {
-        if entry.Name() == WiseDir { continue }
-        os.RemoveAll(entry.Name())
+		if entry.Name() == WiseDir { continue }
+    if err := os.RemoveAll(entry.Name()); err != nil {
+        return fmt.Errorf("failed to clear working directory at %q: %w", entry.Name(), err)
+    }
     }
 
     wg := new(sync.WaitGroup)
     semaphore := make(chan struct{}, 100)
+	errChan := make(chan error, len(record.Filenames))
 
     for _, entry := range record.Filenames {
         wg.Add(1)
@@ -254,32 +295,46 @@ func restoreCommit(commitHash string) error {
             filePath := parts[0]
             blobHash := parts[1]
 
-            os.MkdirAll(filepath.Dir(filePath), 0755)
+			if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
+				errChan <- fmt.Errorf("failed to create directory for %q: %w", filePath, err)
+				return
+			}
 
             src := filepath.Join(ObjectsPath, blobHash)
-            content, err := os.ReadFile(src)
-            if err != nil { return }
-            
-            os.WriteFile(filePath, content, 0644) 
+			content, err := os.ReadFile(src)
+			if err != nil {
+				errChan <- fmt.Errorf("restore failed: could not read object %s: %w", blobHash, err)
+				return
+			}
+			if err := os.WriteFile(filePath, content, 0644); err != nil {
+				errChan <- fmt.Errorf("restore failed: could not write to %s: %w", filePath, err)
+				return
+			}
         }(entry)
     }
-    wg.Wait()
+
+	wg.Wait()
+    close(errChan) 
+
+    if len(errChan) > 0 {
+        return <-errChan 
+    }
     return nil
 }
 
 func switchBranch(branchName, branchFilePath string) error {
 
 		if branchName == "" {
-			return fmt.Errorf("branch name required")
+			return ErrEmptyBranch
 		}
 
 		if _, err := os.Stat(branchFilePath); os.IsNotExist(err) {
-			return fmt.Errorf("branch %s does not exist", branchName)
+			return fmt.Errorf("branch %q does not exist", branchName)
 		}
 
 		commit,err := getCurrentCommit()
 		if err != nil {
-			return err
+			return fmt.Errorf("could not determine current commit: %w", err)
 		}
 
 		currentCommitRecord, err := getCommitData(commit)
@@ -291,17 +346,27 @@ func switchBranch(branchName, branchFilePath string) error {
 		if err != nil {
 			return err
 		}
-        currentChanges := createBlobs(paths)
+		
+        currentChanges, err := createBlobs(paths)
+		if err != nil {
+    		return err
+		}
 
 		changedFiles := compareHashedFilenames(currentCommitRecord.Filenames, currentChanges.filenames)
 
 		if len(changedFiles) > 0 {
 			fmt.Printf("There are %d uncommited changes, do you want to discard or commit these before switching Branches? c for commit, d for discard", len(changedFiles))
-			choice := input("")
+			choice, err:= input("")
+			if err != nil {
+				return err
+			}
 
 			switch strings.ToLower(choice) {
 				case "c":
-					msg := input("Commit Message: ")
+					msg, err := input("Commit Message: ")
+								if err != nil {
+				return err
+			}
 					if msg == "" {
 						return fmt.Errorf("invalid message")
 					}
@@ -322,7 +387,7 @@ func switchBranch(branchName, branchFilePath string) error {
 		
 		commitHash, err := os.ReadFile(branchFilePath)
 		if err != nil {
-			return  err
+			return fmt.Errorf("failed to read destination branch file %q: %w", branchFilePath, err)
 		}
 
 		branchCommitRecord, err := getCommitData(string(commitHash))
@@ -330,9 +395,8 @@ func switchBranch(branchName, branchFilePath string) error {
 			return err
 		}
 
-		er := restoreCommit(branchCommitRecord.Hash)
-		if er != nil {
-			return er
+		if err := restoreCommit(branchCommitRecord.Hash); err != nil {
+			return fmt.Errorf("aborting switch: restore failed: %w", err)
 		}
 
 		// update HEAD to point to the new branch name
@@ -392,6 +456,7 @@ func deleteBranch(branchName, branchFilePath string) error {
 		usedCommits := make(map[string]bool)
 		mu := new(sync.Mutex)
 		wg := new(sync.WaitGroup)
+		errChan := make(chan error, len(otherBranches))
 
 		for _, branch := range otherBranches {
 			if branch.Name() == branchName {
@@ -402,7 +467,10 @@ func deleteBranch(branchName, branchFilePath string) error {
 			go func(name string) {
 				defer wg.Done()
 				h, err := os.ReadFile(filepath.Join(BranchPath, name))
-				if err != nil { return }
+				if err != nil { 
+            errChan <- fmt.Errorf("safety check failed: could not read branch %q: %w", name, err)
+            return 
+        }
 				
 				history := getHistory(string(h))
 
@@ -413,7 +481,13 @@ func deleteBranch(branchName, branchFilePath string) error {
 				mu.Unlock()
 			}(branch.Name())
 		}
+
 		wg.Wait()
+
+		close(errChan)
+   		if len(errChan) > 0 {
+        	return <-errChan 
+    	}
 
 		wgg := new(sync.WaitGroup)
 		sem := make(chan struct{}, 100)
@@ -433,7 +507,7 @@ func deleteBranch(branchName, branchFilePath string) error {
 
 		er := os.Remove(branchFilePath)
 		if er != nil {
-			return fmt.Errorf("failed to delete branch: %v", er)
+			return fmt.Errorf("failed to delete branch file %q: %w", branchName, er)
 		}
 
 		return nil
@@ -442,7 +516,7 @@ func deleteBranch(branchName, branchFilePath string) error {
 func showBranches() error {
     files, err := os.ReadDir(BranchPath)
     if err != nil {
-        return err
+		return fmt.Errorf("could not list branches in %s: %w", BranchPath, err)
     }
 
     currentBranch, _ := readWiseDirFile(HeadFile)
@@ -478,7 +552,7 @@ func getAllFilePaths() ([]string, error) {
 
     err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
         if err != nil {
-            return err
+			return fmt.Errorf("error accessing path %q: %w", path, err)
         }
 
         if _, exists := ignoredMap[d.Name()]; exists {

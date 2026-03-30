@@ -3,6 +3,7 @@ package utils
 import (
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -66,14 +67,14 @@ func (c *CommitChanges) Save(comment string) (string,error) {
 	)
 
 	err = os.WriteFile(hashedFilePath, []byte(fileContent), 0644)
-	if err != nil {
-		return "",err
-	}
+    if err != nil {
+        return "", fmt.Errorf("failed to write commit object %s: %w", hash, err)
+    }
 
-	err = os.WriteFile(branchHeadFilePath, []byte(hash), 0644)
-	if err != nil {
-		return "",err
-	}
+    err = os.WriteFile(branchHeadFilePath, []byte(hash), 0644)
+    if err != nil {
+        return "", fmt.Errorf("failed to update branch head %q: %w", branch, err)
+    }
 
 	return hash,nil
 }
@@ -100,6 +101,15 @@ var (
     BranchPath = filepath.Join(WiseDir, "refs", "heads")
     // MainPath is the path to the main branch reference file.
     MainPath = filepath.Join(BranchPath, MainFile)
+)
+
+// Sentinel Errors
+var (
+    ErrNoRepo          = errors.New("no repository found (run 'wise init' first)")
+    ErrRepoExists      = errors.New("repository already exists")
+    ErrNoChanges       = errors.New("no changes detected")
+    ErrEmptyBranch     = errors.New("branch name required")
+    ErrNothingToCommit = errors.New("no files or directories to commit")
 )
 
 // CommitCache stores previously parsed CommitRecords to avoid redundant disk I/O.
