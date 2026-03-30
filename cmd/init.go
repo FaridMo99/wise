@@ -17,7 +17,11 @@ var initCmd = &cobra.Command{
            as well as the HEAD file to point to the active branch.`,
     
     RunE: func(cmd *cobra.Command, args []string) error {
-        if err := utils.InitCmd(); err != nil {
+		ws, err := utils.NewUncheckedWiseService()
+        if err != nil {
+            return err
+        }
+        if err := ws.Init(); err != nil {
             return err
         }
         

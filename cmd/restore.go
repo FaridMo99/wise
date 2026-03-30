@@ -21,12 +21,17 @@ If no hash is provided, it restores the most recent commit.`,
     Args: cobra.MaximumNArgs(1), 
 
     RunE: func(cmd *cobra.Command, args []string) error {
+        ws, err := utils.NewWiseService()
+        if err != nil {
+            return err
+        }
+
         var target string
         if len(args) > 0 {
             target = args[0]
         }
 
-        err := utils.RestoreCmd(target)
+        err = ws.Restore(target)
         if err != nil {
             return err
         }

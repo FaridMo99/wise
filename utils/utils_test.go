@@ -46,12 +46,18 @@ func TestHasWiseDir(t *testing.T) {
 	_, cleanup := setupTestEnv(t)
 	defer cleanup()
 
-	if err := hasWiseDir(true); err != nil {
+	ws, err := NewWiseService()
+
+	if err !=nil {
+		t.Errorf("Init error: %v", err)
+	}
+
+	if err := hasWiseDir(ws.Filename,true); err != nil {
 		t.Errorf("expected dir to exist, got: %v", err)
 	}
 
 	os.RemoveAll(".wise")
-	if err := hasWiseDir(true); err != ErrNoRepo {
+	if err := hasWiseDir(ws.Filename,true); err != ErrNoRepo {
 		t.Errorf("expected ErrNoRepo, got: %v", err)
 	}
 }

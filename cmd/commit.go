@@ -22,7 +22,12 @@ var commitCmd = &cobra.Command{
             return fmt.Errorf("please provide a commit message using -m")
         }
 
-        hash, err := utils.CommitCmd(message)
+        ws, err := utils.NewWiseService()
+        if err != nil {
+            return err
+        }
+
+        hash, err := ws.Commit(message)
         if err != nil {
             return err
         }

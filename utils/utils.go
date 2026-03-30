@@ -84,8 +84,8 @@ func getCommitData(hash string) (*CommitRecord, error) {
     return &record, nil
 }
 
-func hasWiseDir(shouldHaveDir bool) error {
-    _, err := os.Stat(WiseDir)
+func hasWiseDir(dirname string, shouldHaveDir bool) error {
+    _, err := os.Stat(dirname)
 
     if err != nil {
         if os.IsNotExist(err) {

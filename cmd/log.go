@@ -18,17 +18,20 @@ var logCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		
-        logSvc := utils.LogCommand{Separator: utils.Separator}
+
+        ws, err := utils.NewWiseService()
+        if err != nil {
+            return err
+        }
 
         if all {
-            return logSvc.ShowAllCommits()
+            return ws.LogsHandler.ShowAllCommits()
         }
         if comp {
-            return logSvc.ShowDiffWorkDirMostRecentCommit()
+            return ws.LogsHandler.ShowDiffWorkDirMostRecentCommit()
         }
 
-        return logSvc.ShowMostRecentCommit()
+        return ws.LogsHandler.ShowMostRecentCommit()
     },
 }
 
