@@ -4,9 +4,7 @@ Copyright © 2026 NAME HERE <EMAIL ADDRESS>
 package cmd
 
 import (
-	"fmt"
 	"os"
-
 	"github.com/spf13/cobra"
 )
 
@@ -18,9 +16,11 @@ var rootCmd = &cobra.Command{
 		   Working Directory`,
 	// Uncomment the following line if your bare application
 	// has an action associated with it:
+	/*
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("> Please use '--help' for more Information.")
+		fmt.Println("> Please use '--help' or '-h' for more Information.")
 	},
+	*/
 }
 
 // Execute adds all child commands to the root command and sets flags appropriately.

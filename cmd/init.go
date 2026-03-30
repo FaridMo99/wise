@@ -5,23 +5,25 @@ package cmd
 
 import (
 	"fmt"
-
+	"main/utils"
 	"github.com/spf13/cobra"
 )
 
 // initCmd represents the init command
 var initCmd = &cobra.Command{
-	Use:   "init",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
-
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("init called")
-	},
+    Use:   "init",
+    Short: "Initializes your wise repo",
+    Long: `Creates the .wise hidden directory inside the current directory
+           as well as the HEAD file to point to the active branch.`,
+    
+    RunE: func(cmd *cobra.Command, args []string) error {
+        if err := utils.InitCmd(); err != nil {
+            return err
+        }
+        
+        fmt.Println("Successfully initialized wise Repository")
+        return nil
+    },
 }
 
 func init() {
