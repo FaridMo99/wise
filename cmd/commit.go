@@ -5,35 +5,37 @@ package cmd
 
 import (
 	"fmt"
-
+	"main/utils"
 	"github.com/spf13/cobra"
 )
 
-// commitCmd represents the commit command
 var commitCmd = &cobra.Command{
-	Use:   "commit",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
+    Use:   "commit",
+    Short: "Saves your current changes",
+    Long: `Creates a commit File and saves all your changes 
+           inside the .wise/objects directory`,
+    Args: cobra.NoArgs, 
+    RunE: func(cmd *cobra.Command, args []string) error {
+        message, _ := cmd.Flags().GetString("message")
+        
+        if message == "" {
+            return fmt.Errorf("please provide a commit message using -m")
+        }
 
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("commit called")
-	},
+        hash, err := utils.CommitCmd(message)
+        if err != nil {
+            return err
+        }
+
+        fmt.Printf("Commit created: %s\n", hash)
+        return nil
+    },
 }
 
 func init() {
 	rootCmd.AddCommand(commitCmd)
 
-	// Here you will define your flags and configuration settings.
-
-	// Cobra supports Persistent Flags which will work for this command
-	// and all subcommands, e.g.:
-	// commitCmd.PersistentFlags().String("foo", "", "A help for foo")
-
-	// Cobra supports local flags which will only run when this command
-	// is called directly, e.g.:
-	// commitCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
+rootCmd.AddCommand(commitCmd)
+    commitCmd.Flags().StringP("message", "m", "", "Commit comment is required")
+    commitCmd.MarkFlagRequired("message")
 }
