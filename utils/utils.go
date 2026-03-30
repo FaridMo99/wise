@@ -509,18 +509,27 @@ func showBranches() error {
     return nil
 }
 
-// getAllFilePaths recursively finds all files in the current directory, 
-// skipping the .wise directory.
+// Recursively finds all files in the current directory
+// skipping the ignored dirs and files
 func getAllFilePaths() ([]string, error) {
     var paths []string
-    
+
+    ignoredList := filesAndDirsToIgnore()
+    ignoredMap := make(map[string]struct{})
+    for _, name := range ignoredList {
+        ignoredMap[name] = struct{}{}
+    }
+
     err := filepath.WalkDir(".", func(path string, d os.DirEntry, err error) error {
         if err != nil {
             return err
         }
 
-        if d.IsDir() && d.Name() == WiseDir {
-            return filepath.SkipDir
+        if _, exists := ignoredMap[d.Name()]; exists {
+            if d.IsDir() {
+                return filepath.SkipDir 
+            }
+            return nil 
         }
 
         if !d.IsDir() {
@@ -535,4 +544,36 @@ func getAllFilePaths() ([]string, error) {
     }
 
     return paths, err
+}
+
+// Reads the .wiseignore file and returns the files listed or empty slice if no file found or no entries
+func readWiseIgnore() []string {
+    var filesNotToSave []string
+
+    file, err := os.Open(WiseIgnore)
+    if err != nil {
+        return filesNotToSave
+    }
+    defer file.Close()
+
+    scanner := bufio.NewScanner(file)
+    for scanner.Scan() {
+        line := strings.TrimSpace(scanner.Text())
+        
+        if line == "" || strings.HasPrefix(line, "#") {
+            continue
+        }
+        
+        filesNotToSave = append(filesNotToSave, line)
+    }
+
+    return filesNotToSave
+}
+
+// Returns all the file and dir names of files that should not be committed, empty slice if none
+func filesAndDirsToIgnore() []string {
+	ignoredFiles := []string{WiseDir}
+	ignoredFiles = append(ignoredFiles, readWiseIgnore()...)
+
+	return ignoredFiles
 }

@@ -81,6 +81,7 @@ const (
 	ObjectsDir  string = "objects"
 	HeadFile  string = "HEAD"
 	MainFile string  = "main"
+	WiseIgnore string = ".wiseignore"
 )
 
 var (
