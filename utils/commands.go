@@ -8,7 +8,7 @@ import (
 	"strings"
 )
 
-// Creates .wise directory and header file that points to current commit (no commits yet so nil initially)
+// InitCmd initializes the .wise repository by creating the necessary directory structure and default branch.
 func InitCmd() error {
 	if err := hasWiseDir(false); err != nil {
 		return err
@@ -51,22 +51,19 @@ func InitCmd() error {
 	return nil
 }
 
-// Creates a commit file with metadata about the commit and saves the working directory inside the .wise/objects dir
+// CommitCmd hashes the current working directory and records a new commit with the provided message.
 func CommitCmd(comment string) error {
 	fmt.Println("Checking for changes...")
-	//Check existence of .wise dir
 	err := hasWiseDir(true)
 	if err != nil {
 		return err
 	}
 
-	//check if there are other files or dirs
 	paths,err := getAllFilePaths()
 	if err != nil {
 		return err
 	}
 
-	//create hashes of files and store, some are folders so gotta be looping
 	commitChanges := createBlobs(paths)
 
 	if commitChanges.totalChanges == 0 {
@@ -74,7 +71,6 @@ func CommitCmd(comment string) error {
 		os.Exit(1)
 	}
 
-	// if totalchanges > 0, create commit file, move header pointer
 	er := commitChanges.Save(comment)
 
 	if er != nil {
@@ -84,7 +80,7 @@ func CommitCmd(comment string) error {
 	return nil
 }
 
-// Logs different commits depending on the flags
+// LogCmd displays commit history or compares the current state based on the provided flag.
 func LogCmd(flag string) error {
 	if err := hasWiseDir(true); err != nil {
 		return err
@@ -149,7 +145,6 @@ func LogCmd(flag string) error {
             fmt.Printf("Message: %s\n", record.Comment)
         }
 
-        // Check if the producer exited because of an error
         select {
         case err := <-errChan:
             return err
@@ -195,7 +190,7 @@ func LogCmd(flag string) error {
 	return nil
 }
 
-// Allows for creating, switching and deleting branches, takes the flags and branchName as argument
+// BranchCmd manages repository branches, including creation, deletion, and switching.
 func BranchCmd(flag string, branchName string) error {
 	err := hasWiseDir(true)
 
@@ -221,14 +216,13 @@ func BranchCmd(flag string, branchName string) error {
 	return nil
 }
 
-// Restores a commit on the current working dir, takes the target commits name as argument
+// RestoreCmd reverts the working directory to the state of a specific commit hash.
 func RestoreCmd(targetHash string) error {
     err := hasWiseDir(true)
     if err != nil {
         return err
     }
 
-    // If targetHash is empty, default to the current commit of the branch
     if targetHash == "" {
         targetHash, err = getCurrentCommit()
         if err != nil || targetHash == "null" {

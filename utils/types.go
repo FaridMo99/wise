@@ -11,37 +11,38 @@ import (
 	"time"
 )
 
+// Filenames is a slice of strings representing "path:hash" mappings for a commit.
 type Filenames []string
 
+// CommitChanges represents the summary of a hashing operation, 
+// including the file list and a count of how many files were actually modified.
 type CommitChanges struct {
-	filenames    Filenames
-	totalChanges int
+    filenames    Filenames
+    totalChanges int
 }
 
+// CommitRecord represents the parsed content of a commit object stored on disk.
 type CommitRecord struct {
-	Hash      string
-	Parent    string
-	Comment   string
-	Timestamp string
-	Filenames Filenames
+    Hash      string
+    Parent    string
+    Comment   string
+    Timestamp string
+    Filenames Filenames
 }
 
-// Creates hashes for filename, creates the files with its content and metadata and moves Head to point to new commit
+// Save generates a new commit object, stores it in the objects directory, and updates the current branch head.
 func (c *CommitChanges) Save(comment string) error {
-	//read branch
 	branch, err := readWiseDirFile(HeadFile)
 	if err != nil {
 		return err
 	}
 
-	//get commit hash
 	branchHeadFilePath := filepath.Join(BranchPath, branch)
 	header, err := os.ReadFile(branchHeadFilePath)
 	if err != nil {
 		return err
 	}
 
-	// create the filename hash
 	hasher := sha1.New()
 	for _, name := range c.filenames {
 		hasher.Write([]byte(name))
@@ -77,18 +78,28 @@ func (c *CommitChanges) Save(comment string) error {
 }
 
 const (
-	WiseDir string    = ".wise"
-	ObjectsDir  string = "objects"
-	HeadFile  string = "HEAD"
-	MainFile string  = "main"
-	WiseIgnore string = ".wiseignore"
+    // WiseDir is the root directory for all repository metadata.
+    WiseDir string = ".wise"
+    // ObjectsDir is the subdirectory where file blobs and commit objects are stored.
+    ObjectsDir string = "objects"
+    // HeadFile is the name of the file that tracks the current active branch.
+    HeadFile string = "HEAD"
+    // MainFile is the name of the default primary branch.
+    MainFile string = "main"
+    // WiseIgnore is the filename used to specify patterns for files to be excluded.
+    WiseIgnore string = ".wiseignore"
 )
 
 var (
-	HeaderPath  = filepath.Join(WiseDir, HeadFile)
-	ObjectsPath = filepath.Join(WiseDir, ObjectsDir)
-	BranchPath  = filepath.Join(WiseDir, "refs", "heads")
-	MainPath    = filepath.Join(BranchPath, MainFile)
+    // HeaderPath is the absolute path to the HEAD file.
+    HeaderPath = filepath.Join(WiseDir, HeadFile)
+    // ObjectsPath is the absolute path to the objects storage directory.
+    ObjectsPath = filepath.Join(WiseDir, ObjectsDir)
+    // BranchPath is the base directory for all branch reference files.
+    BranchPath = filepath.Join(WiseDir, "refs", "heads")
+    // MainPath is the path to the main branch reference file.
+    MainPath = filepath.Join(BranchPath, MainFile)
 )
 
+// CommitCache stores previously parsed CommitRecords to avoid redundant disk I/O.
 var commitCache sync.Map

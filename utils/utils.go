@@ -12,7 +12,7 @@ import (
 	"sync"
 )
 
-// Get the current commit hash
+
 func getCurrentCommit() (string, error) {
 	branchName, err := readWiseDirFile(HeadFile)
 
@@ -22,7 +22,6 @@ func getCurrentCommit() (string, error) {
 	return readWiseDirFile(filepath.Join(BranchPath, branchName))
 }
 
-// Get CLI input
 func input(prompt string) string {
     reader := bufio.NewReader(os.Stdin)
     fmt.Print(prompt)
@@ -30,8 +29,6 @@ func input(prompt string) string {
     return strings.TrimSpace(text)
 }
 
-// Get the content of a commited file
-// Add this to your global var block at the top of the file
 func getCommitData(hash string) (*CommitRecord, error) {
     if hash == "null" || hash == "" {
         return &CommitRecord{Hash: "null"}, nil
@@ -79,7 +76,6 @@ func getCommitData(hash string) (*CommitRecord, error) {
     return &record, nil
 }
 
-// Checks if current dir has .wise dir and depending on argument exits with status code 1 or returns nil
 func hasWiseDir(shouldHaveDir bool) error {
     _, err := os.Stat(WiseDir)
     dirExists := !os.IsNotExist(err)
@@ -95,7 +91,6 @@ func hasWiseDir(shouldHaveDir bool) error {
     return nil
 }
 
-// Get the files in current directory
 func getCurrentFiles() ([]os.DirEntry, error) {
 	files, err := os.ReadDir(".")
 
@@ -112,7 +107,6 @@ func getCurrentFiles() ([]os.DirEntry, error) {
 	return files,nil
 }
 
-// Get the full commit history, can only look upwards not downwards since commits only have pointer to parent
 func getHistory(startHash string) map[string]bool {
     history := make(map[string]bool)
     current := startHash
@@ -124,7 +118,7 @@ func getHistory(startHash string) map[string]bool {
     }
     return history
 }
-// Reads file inside wise dir, takes filename to read as argument
+
 func readWiseDirFile(filename string) (string, error) {
 	header, err := os.ReadFile(filepath.Join(WiseDir, filename))
 	if err != nil {
@@ -134,7 +128,6 @@ func readWiseDirFile(filename string) (string, error) {
 	return string(header), nil
 }
 
-// Returns a hashed input as output
 func createHash(inputs ...[]byte) string {
 	hasher := sha1.New()
 	for _, b := range inputs {
@@ -143,7 +136,6 @@ func createHash(inputs ...[]byte) string {
 	return hex.EncodeToString(hasher.Sum(nil))
 }
 
-// Concurrently creates file copies and returns a struct with metadata about the changes
 func createBlobs(files []string) CommitChanges {
 	commitChanges := CommitChanges{
 		filenames:    nil,
@@ -176,8 +168,6 @@ func createBlobs(files []string) CommitChanges {
 	return commitChanges
 }
 
-// Creates hash from content, type, size and filename as filename
-// Compares if it already exists in .wise dir == (no changes)
 func createBlob(path string, commitChanges *CommitChanges, wg *sync.WaitGroup, mutex *sync.Mutex) error {
     defer wg.Done()
     
@@ -209,8 +199,6 @@ func createBlob(path string, commitChanges *CommitChanges, wg *sync.WaitGroup, m
     return nil
 }
 
-// Compares files, returns slice of changed files.
-// If no files changed, an empty slice is returned.
 func compareHashedFilenames(commitFilenames Filenames, workingDirFilenames Filenames) Filenames {
     commitMap := make(map[string]struct{}, len(commitFilenames))
     for _, hash := range commitFilenames {
@@ -239,8 +227,6 @@ func compareHashedFilenames(commitFilenames Filenames, workingDirFilenames Filen
     return changed
 }
 
-// Print branches in proper format
-// Takes the branch name and current branch as arguments
 func printBranch(name, current string) {
     prefix := "  "
     if name == current {
@@ -249,21 +235,18 @@ func printBranch(name, current string) {
     fmt.Printf("%s%s\n", prefix, name)
 }
 
-// Restores a commit on the current working dir, takes the target commits name as argument
 func restoreCommit(commitHash string) error {
     record, err := getCommitData(commitHash)
     if err != nil { return err }
 
     fmt.Printf("Restoring project to state at commit: %s\n", commitHash)
 
-    // 1. Clear current directory (except .wise)
     currentEntries, _ := os.ReadDir(".")
     for _, entry := range currentEntries {
         if entry.Name() == WiseDir { continue }
         os.RemoveAll(entry.Name())
     }
 
-    // 2. Restore Files
     wg := new(sync.WaitGroup)
     semaphore := make(chan struct{}, 100)
 
@@ -273,13 +256,11 @@ func restoreCommit(commitHash string) error {
             semaphore <- struct{}{}
             defer func() { <-semaphore; wg.Done() }()
 
-            // Split path:hash
             parts := strings.Split(data, ":")
             if len(parts) < 2 { return }
             filePath := parts[0]
             blobHash := parts[1]
 
-            // Create subdirectories if they don't exist
             os.MkdirAll(filepath.Dir(filePath), 0755)
 
             src := filepath.Join(ObjectsPath, blobHash)
@@ -293,20 +274,16 @@ func restoreCommit(commitHash string) error {
     return nil
 }
 
-// Switches Branches, takes the target branch name and the filepath to the branch as arguments
 func switchBranch(branchName, branchFilePath string) error {
-
 
 		if branchName == "" {
 			return fmt.Errorf("branch name required")
 		}
 
-		// Check if target branch exists
 		if _, err := os.Stat(branchFilePath); os.IsNotExist(err) {
 			return fmt.Errorf("branch %s does not exist", branchName)
 		}
 
-		// Get current working dir filenames hashed
 		commit,err := getCurrentCommit()
 		if err != nil {
 			return err
@@ -323,10 +300,8 @@ func switchBranch(branchName, branchFilePath string) error {
 		}
         currentChanges := createBlobs(paths)
 
-		//compare
 		changedFiles := compareHashedFilenames(currentCommitRecord.Filenames, currentChanges.filenames)
 
-		// if changes ask to discard current changes or commit and switch
 		if len(changedFiles) > 0 {
 			fmt.Printf("There are %d uncommited changes, do you want to discard or commit these before switching Branches? c for commit, d for discard", len(changedFiles))
 			choice := input("")
@@ -368,7 +343,6 @@ func switchBranch(branchName, branchFilePath string) error {
 			return er
 		}
 
-
 		// update HEAD to point to the new branch name
 		err = os.WriteFile(HeaderPath, []byte(branchName), 0644)
 		if err != nil {
@@ -379,7 +353,6 @@ func switchBranch(branchName, branchFilePath string) error {
 		return nil
 }
 
-// Creates a Branch, takes the target branch name and the filepath to the branch as arguments
 func createBranch(branchName, branchFilePath string) error {
 		if branchName == "" {
 			return fmt.Errorf("branch name required")
@@ -389,18 +362,15 @@ func createBranch(branchName, branchFilePath string) error {
 			return fmt.Errorf("only one branchname")
 		}
 
-		// Check if it already exists
 		if _, err := os.Stat(branchFilePath); err == nil {
 			return fmt.Errorf("branch %s already exists", branchName)
 		}
 
-		// Get current commit hash to point the new branch to
 		currentHash, err := getCurrentCommit()
 		if err != nil {
 			return err
 		}
 
-		// Write commit hash onto branch file
 		err = os.WriteFile(branchFilePath, []byte(currentHash), 0644)
 		if err != nil {
 			return err
@@ -409,7 +379,7 @@ func createBranch(branchName, branchFilePath string) error {
 
 		return nil
 }
-// Deletes a Branch, takes the target branch name and the filepath to the branch as arguments
+
 func deleteBranch(branchName, branchFilePath string) error {
 
 		if branchName == "main" {
@@ -433,7 +403,6 @@ func deleteBranch(branchName, branchFilePath string) error {
 		mu := new(sync.Mutex)
 		wg := new(sync.WaitGroup)
 
-		// fan out pattern
 		for _, branch := range otherBranches {
 			if branch.Name() == branchName {
 				continue
@@ -458,7 +427,7 @@ func deleteBranch(branchName, branchFilePath string) error {
 
 		wgg := new(sync.WaitGroup)
 		sem := make(chan struct{}, 100)
-		// Delete commits unique to this branch, maybe concurrency here
+
 		for commitHash := range getHistory(string(branchRecentCommitHash)) {
             if !usedCommits[commitHash] {
                 wgg.Add(1)
@@ -480,7 +449,7 @@ func deleteBranch(branchName, branchFilePath string) error {
 
 		return nil
 }
-// Shows all branches
+
 func showBranches() error {
     files, err := os.ReadDir(BranchPath)
     if err != nil {
@@ -509,8 +478,6 @@ func showBranches() error {
     return nil
 }
 
-// Recursively finds all files in the current directory
-// skipping the ignored dirs and files
 func getAllFilePaths() ([]string, error) {
     var paths []string
 
@@ -546,7 +513,6 @@ func getAllFilePaths() ([]string, error) {
     return paths, err
 }
 
-// Reads the .wiseignore file and returns the files listed or empty slice if no file found or no entries
 func readWiseIgnore() []string {
     var filesNotToSave []string
 
@@ -570,7 +536,6 @@ func readWiseIgnore() []string {
     return filesNotToSave
 }
 
-// Returns all the file and dir names of files that should not be committed, empty slice if none
 func filesAndDirsToIgnore() []string {
 	ignoredFiles := []string{WiseDir}
 	ignoredFiles = append(ignoredFiles, readWiseIgnore()...)
