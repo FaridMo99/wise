@@ -81,12 +81,10 @@ func hasWiseDir(shouldHaveDir bool) error {
     dirExists := !os.IsNotExist(err)
 
     if dirExists && !shouldHaveDir {
-        fmt.Println("Repository already exists")
-        os.Exit(1)
+        return fmt.Errorf("Repository already exists")
     }
     if !dirExists && shouldHaveDir {
-        fmt.Println("No Repository found")
-        os.Exit(1)
+        return fmt.Errorf("No Repository found")
     }
     return nil
 }
@@ -99,9 +97,7 @@ func getCurrentFiles() ([]os.DirEntry, error) {
 	}
 
 	if len(files) == 1 && files[0].Name() == WiseDir {
-		fmt.Println("No Files or Directories to commit")
-		os.Exit(1)
-		return nil,err
+		return nil, fmt.Errorf("No Files or Directories to commit")
 	}
 
 	return files,nil
@@ -164,7 +160,6 @@ func createBlobs(files []string) CommitChanges {
     wg.Wait()
 	sort.Strings(commitChanges.filenames)
 
-	fmt.Printf("\nCommited %d Files\n", commitChanges.totalChanges)
 	return commitChanges
 }
 
@@ -239,8 +234,6 @@ func restoreCommit(commitHash string) error {
     record, err := getCommitData(commitHash)
     if err != nil { return err }
 
-    fmt.Printf("Restoring project to state at commit: %s\n", commitHash)
-
     currentEntries, _ := os.ReadDir(".")
     for _, entry := range currentEntries {
         if entry.Name() == WiseDir { continue }
@@ -312,7 +305,7 @@ func switchBranch(branchName, branchFilePath string) error {
 					if msg == "" {
 						return fmt.Errorf("invalid message")
 					}
-					if err := currentChanges.Save(msg); err != nil {
+					if _,err := currentChanges.Save(msg); err != nil {
 						return err
 					}
 					fmt.Println("Changes committed.")
@@ -323,8 +316,7 @@ func switchBranch(branchName, branchFilePath string) error {
 					// which overwrites the current files.
 
 				default:
-					fmt.Println("Unknown choice. Aborting switch.")
-					os.Exit(1)
+					return fmt.Errorf("Unknown choice. Aborting switch.")
 				}
         	}
 		
@@ -349,7 +341,6 @@ func switchBranch(branchName, branchFilePath string) error {
 			return err
 		}
 
-		fmt.Printf("Switched to branch '%s'\n", branchName)
 		return nil
 }
 
@@ -375,7 +366,6 @@ func createBranch(branchName, branchFilePath string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Created branch %s at %s\n", branchName, currentHash)
 
 		return nil
 }
@@ -445,7 +435,6 @@ func deleteBranch(branchName, branchFilePath string) error {
 		if er != nil {
 			return fmt.Errorf("failed to delete branch: %v", er)
 		}
-		fmt.Printf("Deleted branch %s\n", branchName)
 
 		return nil
 }

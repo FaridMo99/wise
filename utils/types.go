@@ -31,16 +31,17 @@ type CommitRecord struct {
 }
 
 // Save generates a new commit object, stores it in the objects directory, and updates the current branch head.
-func (c *CommitChanges) Save(comment string) error {
+// Returns the commit hash
+func (c *CommitChanges) Save(comment string) (string,error) {
 	branch, err := readWiseDirFile(HeadFile)
 	if err != nil {
-		return err
+		return "",err
 	}
 
 	branchHeadFilePath := filepath.Join(BranchPath, branch)
 	header, err := os.ReadFile(branchHeadFilePath)
 	if err != nil {
-		return err
+		return "",err
 	}
 
 	hasher := sha1.New()
@@ -66,15 +67,15 @@ func (c *CommitChanges) Save(comment string) error {
 
 	err = os.WriteFile(hashedFilePath, []byte(fileContent), 0644)
 	if err != nil {
-		return err
+		return "",err
 	}
 
 	err = os.WriteFile(branchHeadFilePath, []byte(hash), 0644)
 	if err != nil {
-		return err
+		return "",err
 	}
 
-	return nil
+	return hash,nil
 }
 
 const (

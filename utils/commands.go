@@ -52,32 +52,30 @@ func InitCmd() error {
 }
 
 // CommitCmd hashes the current working directory and records a new commit with the provided message.
-func CommitCmd(comment string) error {
-	fmt.Println("Checking for changes...")
+func CommitCmd(comment string) (string,error) {
 	err := hasWiseDir(true)
 	if err != nil {
-		return err
+		return "",err
 	}
 
 	paths,err := getAllFilePaths()
 	if err != nil {
-		return err
+		return "",err
 	}
 
 	commitChanges := createBlobs(paths)
 
 	if commitChanges.totalChanges == 0 {
-		fmt.Println("No Changes Detected")
-		os.Exit(1)
+		return "",fmt.Errorf("No Changes Detected")
 	}
 
-	er := commitChanges.Save(comment)
+	commitHash,er := commitChanges.Save(comment)
 
 	if er != nil {
-		return er
+		return "",er
 	}
 
-	return nil
+	return commitHash,nil
 }
 
 // LogCmd displays commit history or compares the current state based on the provided flag.
@@ -175,14 +173,6 @@ func LogCmd(flag string) error {
 			fmt.Println("Changes detected! Your working directory differs from HEAD.")
 		}
 
-	case "-h", "--help":
-		fmt.Println("Usage: wise log [flag]")
-		fmt.Println("Flags:")
-		fmt.Println("  (none)    Show the most recent commit")
-		fmt.Println("  -a        Show all commits (History Walk)")
-		fmt.Println("  -c        Compare current directory to last commit")
-		fmt.Println("  -h        Show this help message")
-
 	default:
 		fmt.Println("Unknown flag. Use '-h' for help.")
 	}
@@ -226,8 +216,7 @@ func RestoreCmd(targetHash string) error {
     if targetHash == "" {
         targetHash, err = getCurrentCommit()
         if err != nil || targetHash == "null" {
-			fmt.Println("Nothing to restore: no target hash provided and no current commits exist")
-			os.Exit(1)
+			return fmt.Errorf("Nothing to restore: no target hash provided and no current commits exist")
         }
     }
 
