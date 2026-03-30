@@ -6,23 +6,34 @@ package cmd
 
 import (
 	"fmt"
-
+	"main/utils"
 	"github.com/spf13/cobra"
 )
 
 // restoreCmd represents the restore command
 var restoreCmd = &cobra.Command{
-	Use:   "restore",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
+    Use:   "restore [hash]",
+    Short: "Restores a saved commit into the current working directory",
+    Long: `Takes a target commit's hash as an argument and 
+restores its saved files into the current directory. 
+If no hash is provided, it restores the most recent commit.`,
 
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("restore called")
-	},
+    Args: cobra.MaximumNArgs(1), 
+
+    RunE: func(cmd *cobra.Command, args []string) error {
+        var target string
+        if len(args) > 0 {
+            target = args[0]
+        }
+
+        err := utils.RestoreCmd(target)
+        if err != nil {
+            return err
+        }
+
+        fmt.Printf("Successfully restored to: %s\n", target)
+        return nil
+    },
 }
 
 func init() {
