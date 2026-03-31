@@ -9,14 +9,10 @@
 *.test
 *.out
 vendor/
-
+main
 # Go workspace file
 go.work
 go.work.sum
-
-# Local environment variables
-.env
-
 .vscode/
 
 structure.txt

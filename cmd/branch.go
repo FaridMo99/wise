@@ -11,6 +11,8 @@ var branchCmd = &cobra.Command{
 	Use:   "branch [name]",
 	Short: "Manage repository branches",
 	Long:  `List, create, or delete branches. Default behavior lists all branches.`,
+	SilenceUsage: true, 
+    SilenceErrors: false,
 
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -60,8 +62,8 @@ var branchCmd = &cobra.Command{
 func init() {
 	rootCmd.AddCommand(branchCmd)
 
-	branchCmd.Flags().StringP("delete", "d", "", "Delete a branch by name")
-	branchCmd.Flags().StringP("switch", "s", "", "Switch to a branch by name")
-	branchCmd.Flags().StringP("create", "c", "", "Create a branch by name")
+	branchCmd.Flags().StringP("delete", "d", "", "Delete a branch by `[name]`")
+	branchCmd.Flags().StringP("switch", "s", "", "Switch to a branch by `[name]`")
+	branchCmd.Flags().StringP("create", "c", "", "Create a branch by `[name]`")
 
 }

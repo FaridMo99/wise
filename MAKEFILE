@@ -1,12 +1,16 @@
 # Variables
-BINARY_NAME=wise
+NAME=wise
 
 build:
-	go build -o $(BINARY_NAME) main.go
+	go build -o $(NAME) main.go
 
 run: build
-	./$(BINARY_NAME)
+	./$(NAME)
 
 clean:
-	rm -f $(BINARY_NAME)
+	rm -f $(NAME)
 	rm -rf .wise
+
+testcmd:
+	./${NAME} init
+	./${NAME} branch fqqfeq

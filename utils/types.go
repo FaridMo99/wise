@@ -98,7 +98,9 @@ var (
 	// ObjectsPath is the absolute path to the objects storage directory.
 	ObjectsPath = filepath.Join(WiseDir, ObjectsDir)
 	// BranchPath is the base directory for all branch reference files.
-	BranchPath = filepath.Join(WiseDir, "refs", "heads")
+	BranchPathInsideWise = filepath.Join("refs", "heads")
+	// BranchPath is the base directory for all branch reference files.
+	BranchPath = filepath.Join(WiseDir,BranchPathInsideWise)
 	// MainPath is the path to the main branch reference file.
 	MainPath = filepath.Join(BranchPath, MainFile)
 	// Seperator is for the CLI seperating outputs

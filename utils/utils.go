@@ -18,7 +18,7 @@ func getCurrentCommit() (string, error) {
 		return "", fmt.Errorf("failed to read HEAD at %q to get active branch: %w", HeaderPath, err)
 	}
 
-	commitHash, err := readWiseDirFile(filepath.Join(BranchPath, branchName))
+	commitHash, err := readWiseDirFile(filepath.Join(BranchPathInsideWise, branchName))
 	if err != nil {
 		return "", fmt.Errorf("failed to read commit hash for branch %q at %s: %w", branchName, BranchPath, err)
 	}
@@ -207,6 +207,8 @@ func createBlob(path string, commitChanges *CommitChanges, wg *sync.WaitGroup, m
 		return fmt.Errorf("failed to stat file %q: %w", path, err)
 	}
 
+	filePermissionsMode := info.Mode()
+
 	blobHash := createHash(content, []byte(path), []byte(fmt.Sprint(info.Size())))
 	blobPath := filepath.Join(ObjectsPath, blobHash)
 
@@ -223,10 +225,9 @@ func createBlob(path string, commitChanges *CommitChanges, wg *sync.WaitGroup, m
 	}
 
 	mutex.Lock()
-	commitChanges.filenames = append(commitChanges.filenames, fmt.Sprintf("%s:%s", path, blobHash))
+	commitChanges.filenames = append(commitChanges.filenames, fmt.Sprintf("%s:%s:%o", path, blobHash, filePermissionsMode))
 	mutex.Unlock()
 
-	fmt.Printf("Committed %s\n", path)
 	return nil
 }
 
@@ -291,35 +292,41 @@ func restoreCommit(commitHash string) error {
 	errChan := make(chan error, len(record.Filenames))
 
 	for _, entry := range record.Filenames {
-		wg.Add(1)
-		go func(data string) {
-			semaphore <- struct{}{}
-			defer func() { <-semaphore; wg.Done() }()
+        wg.Add(1)
+        go func(data string) {
+            semaphore <- struct{}{}
+            defer func() { <-semaphore; wg.Done() }()
 
-			parts := strings.Split(data, ":")
-			if len(parts) < 2 {
-				return
-			}
-			filePath := parts[0]
-			blobHash := parts[1]
+            parts := strings.Split(data, ":")
 
-			if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
-				errChan <- fmt.Errorf("failed to create directory for %q: %w", filePath, err)
-				return
-			}
+            if len(parts) < 3 { 
+                return
+            }
+			
+            filePath := parts[0]
+            blobHash := parts[1]
+            
+            var mode uint32
+            fmt.Sscanf(parts[2], "%o", &mode)
 
-			src := filepath.Join(ObjectsPath, blobHash)
-			content, err := os.ReadFile(src)
-			if err != nil {
-				errChan <- fmt.Errorf("restore failed: could not read object %s: %w", blobHash, err)
-				return
-			}
-			if err := os.WriteFile(filePath, content, 0644); err != nil {
-				errChan <- fmt.Errorf("restore failed: could not write to %s: %w", filePath, err)
-				return
-			}
-		}(entry)
-	}
+            if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
+                errChan <- fmt.Errorf("failed to create directory for %q: %w", filePath, err)
+                return
+            }
+
+            src := filepath.Join(ObjectsPath, blobHash)
+            content, err := os.ReadFile(src)
+            if err != nil {
+                errChan <- fmt.Errorf("restore failed: could not read object %s: %w", blobHash, err)
+                return
+            }
+
+            if err := os.WriteFile(filePath, content, os.FileMode(mode)); err != nil {
+                errChan <- fmt.Errorf("restore failed: could not write to %s: %w", filePath, err)
+                return
+            }
+        }(entry)
+    }
 
 	wg.Wait()
 	close(errChan)
@@ -526,7 +533,10 @@ func showBranches() error {
 		return fmt.Errorf("could not list branches in %s: %w", BranchPath, err)
 	}
 
-	currentBranch, _ := readWiseDirFile(HeadFile)
+	currentBranch, err:= readWiseDirFile(HeadFile)
+	if err != nil {
+		return err
+	}
 
 	fmt.Println("Branches:")
 
