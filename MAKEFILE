@@ -1,16 +1,31 @@
-# Variables
-NAME=wise
+
+BINARY_NAME=wise
+
+GO_FILES := $(shell go list -f '{{.Dir}}' ./...)
+
+.PHONY: all build clean install
+
+
+help:
+	@echo "Usage: make [target]"
+	@echo ""
+	@echo "Targets:"
+	@echo "  build    - Compile the binary"
+	@echo "  clean    - Remove binary and .wise directory"
+	@echo "  install  - Install to GOBIN"
+
 
 build:
-	go build -o $(NAME) main.go
+	go build -o $(BINARY_NAME) main.go
 
-run: build
-	./$(NAME)
+
+install:
+	go install .
+	@echo "Installed to: $(shell go env GOBIN)"
+	@echo "Ensure $(shell go env GOBIN) is in your system PATH."
+
 
 clean:
-	rm -f $(NAME)
-	rm -rf .wise
-
-testcmd:
-	./${NAME} init
-	./${NAME} branch fqqfeq
+	go clean
+	@# Note: Manual deletion of .wise still varies by OS shell
+	@echo "Run 'rm -rf .wise' (Mac/Linux) or 'rmdir /s /q .wise' (Windows) to reset repo."
