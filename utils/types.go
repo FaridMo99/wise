@@ -100,7 +100,7 @@ var (
 	// BranchPath is the base directory for all branch reference files.
 	BranchPathInsideWise = filepath.Join("refs", "heads")
 	// BranchPath is the base directory for all branch reference files.
-	BranchPath = filepath.Join(WiseDir,BranchPathInsideWise)
+	BranchPath = filepath.Join(WiseDir, BranchPathInsideWise)
 	// MainPath is the path to the main branch reference file.
 	MainPath = filepath.Join(BranchPath, MainFile)
 	// Seperator is for the CLI seperating outputs

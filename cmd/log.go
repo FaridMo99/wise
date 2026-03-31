@@ -6,10 +6,10 @@ import (
 )
 
 var logCmd = &cobra.Command{
-	Use:   "log",
-	Short: "Display commit history",
-	SilenceUsage: true,
-    SilenceErrors: false,
+	Use:           "log",
+	Short:         "Display commit history",
+	SilenceUsage:  true,
+	SilenceErrors: false,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		all, err := cmd.Flags().GetBool("all")
 		if err != nil {

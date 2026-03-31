@@ -292,41 +292,41 @@ func restoreCommit(commitHash string) error {
 	errChan := make(chan error, len(record.Filenames))
 
 	for _, entry := range record.Filenames {
-        wg.Add(1)
-        go func(data string) {
-            semaphore <- struct{}{}
-            defer func() { <-semaphore; wg.Done() }()
+		wg.Add(1)
+		go func(data string) {
+			semaphore <- struct{}{}
+			defer func() { <-semaphore; wg.Done() }()
 
-            parts := strings.Split(data, ":")
+			parts := strings.Split(data, ":")
 
-            if len(parts) < 3 { 
-                return
-            }
-			
-            filePath := parts[0]
-            blobHash := parts[1]
-            
-            var mode uint32
-            fmt.Sscanf(parts[2], "%o", &mode)
+			if len(parts) < 3 {
+				return
+			}
 
-            if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
-                errChan <- fmt.Errorf("failed to create directory for %q: %w", filePath, err)
-                return
-            }
+			filePath := parts[0]
+			blobHash := parts[1]
 
-            src := filepath.Join(ObjectsPath, blobHash)
-            content, err := os.ReadFile(src)
-            if err != nil {
-                errChan <- fmt.Errorf("restore failed: could not read object %s: %w", blobHash, err)
-                return
-            }
+			var mode uint32
+			fmt.Sscanf(parts[2], "%o", &mode)
 
-            if err := os.WriteFile(filePath, content, os.FileMode(mode)); err != nil {
-                errChan <- fmt.Errorf("restore failed: could not write to %s: %w", filePath, err)
-                return
-            }
-        }(entry)
-    }
+			if err := os.MkdirAll(filepath.Dir(filePath), 0755); err != nil {
+				errChan <- fmt.Errorf("failed to create directory for %q: %w", filePath, err)
+				return
+			}
+
+			src := filepath.Join(ObjectsPath, blobHash)
+			content, err := os.ReadFile(src)
+			if err != nil {
+				errChan <- fmt.Errorf("restore failed: could not read object %s: %w", blobHash, err)
+				return
+			}
+
+			if err := os.WriteFile(filePath, content, os.FileMode(mode)); err != nil {
+				errChan <- fmt.Errorf("restore failed: could not write to %s: %w", filePath, err)
+				return
+			}
+		}(entry)
+	}
 
 	wg.Wait()
 	close(errChan)
@@ -533,7 +533,7 @@ func showBranches() error {
 		return fmt.Errorf("could not list branches in %s: %w", BranchPath, err)
 	}
 
-	currentBranch, err:= readWiseDirFile(HeadFile)
+	currentBranch, err := readWiseDirFile(HeadFile)
 	if err != nil {
 		return err
 	}

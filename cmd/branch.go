@@ -8,11 +8,11 @@ import (
 )
 
 var branchCmd = &cobra.Command{
-	Use:   "branch [name]",
-	Short: "Manage repository branches",
-	Long:  `List, create, or delete branches. Default behavior lists all branches.`,
-	SilenceUsage: true, 
-    SilenceErrors: false,
+	Use:           "branch [name]",
+	Short:         "Manage repository branches",
+	Long:          `List, create, or delete branches. Default behavior lists all branches.`,
+	SilenceUsage:  true,
+	SilenceErrors: false,
 
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {

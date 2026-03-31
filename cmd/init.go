@@ -15,8 +15,8 @@ var initCmd = &cobra.Command{
 	Short: "Initializes your wise repo",
 	Long: `Creates the .wise hidden directory inside the current directory
            as well as the HEAD file to point to the active branch.`,
-	SilenceUsage:true,  
-    SilenceErrors: false,
+	SilenceUsage:  true,
+	SilenceErrors: false,
 
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ws, err := utils.NewUncheckedWiseService()

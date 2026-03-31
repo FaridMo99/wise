@@ -16,9 +16,9 @@ var restoreCmd = &cobra.Command{
 	Long: `Takes a target commit's hash as an argument and 
 restores its saved files into the current directory. 
 If no hash is provided, it restores the most recent commit.`,
-	Args: cobra.MaximumNArgs(1),
-	SilenceUsage: true, 
-    SilenceErrors: false,
+	Args:          cobra.MaximumNArgs(1),
+	SilenceUsage:  true,
+	SilenceErrors: false,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ws, err := utils.NewWiseService()
 		if err != nil {

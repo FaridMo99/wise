@@ -14,9 +14,9 @@ var commitCmd = &cobra.Command{
 	Short: "Saves your current changes",
 	Long: `Creates a commit File and saves all your changes 
            inside the .wise/objects directory`,
-	Args: cobra.NoArgs,
-	SilenceUsage: true,  
-    SilenceErrors: false,
+	Args:          cobra.NoArgs,
+	SilenceUsage:  true,
+	SilenceErrors: false,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		message, _ := cmd.Flags().GetString("message")
 
